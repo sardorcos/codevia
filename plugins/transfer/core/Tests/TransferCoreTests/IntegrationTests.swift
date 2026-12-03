@@ -316,10 +316,18 @@ final class RebexIntegrationTests: XCTestCase {
             certFingerprint: probe.trusted == true ? nil : probe.fingerprint, timeout: 20
         ))
         print("REBEX \(proto.rawValue) banner: \(session.banner ?? "")")
-        let entries = try await service.list(sessionId: session.sessionId, path: "/")
-        print("REBEX \(proto.rawValue) /: \(entries.map { "\($0.name)(\($0.type.rawValue),\($0.size))" }.sorted())")
-        XCTAssertFalse(entries.isEmpty)
-        await service.disconnect(sessionId: session.sessionId)
+        defer { Task { await service.disconnect(sessionId: session.sessionId) } }
+        // Sign-in over TLS must work. test.rebex.net requires TLS session reuse on the data connection,
+        // which URLSessionStreamTask cannot provide, so listing is expected to fail with a clear TLS_FAILED.
+        do {
+            let entries = try await service.list(sessionId: session.sessionId, path: "/")
+            print("REBEX \(proto.rawValue) /: \(entries.map { "\($0.name)(\($0.type.rawValue),\($0.size))" }.sorted())")
+            XCTAssertFalse(entries.isEmpty)
+        } catch let error as TransferError {
+            print("REBEX \(proto.rawValue) list: \(error.code.rawValue): \(error.message)")
+            XCTAssertEqual(error.code, .tlsFailed)
+            XCTAssertTrue(error.message.contains("session reuse"), error.message)
+        }
     }
 
     func testRebexPlainFTP() async throws {
@@ -329,6 +337,7 @@ final class RebexIntegrationTests: XCTestCase {
                                                      auth: .password("password"), timeout: 20))
         }
         let entries = try await service.list(sessionId: session.sessionId, path: "/")
+        print("REBEX ftp /: \(entries.map { "\($0.name)(\($0.type.rawValue),\($0.size))" }.sorted())")
         XCTAssertFalse(entries.isEmpty)
         await service.disconnect(sessionId: session.sessionId)
     }

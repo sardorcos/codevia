@@ -339,6 +339,8 @@ final class FTPRemoteSession: RemoteSession {
         } catch {
             dataError = error
         }
+        // Close our side right away: some servers (test.rebex.net) wait for it before sending 226.
+        finishDataConnection(stream)
         let done = try await control.readReply()
         guard done.isSuccess else {
             if protectData, let dataError, mapError(dataError).code == .tlsFailed || Self.mentionsTLS(done) {
@@ -368,7 +370,8 @@ final class FTPRemoteSession: RemoteSession {
                 try await stream.write(data.subdata(in: offset ..< end), timeout: timeout)
                 offset = end
             }
-            stream.closeWrite()
+            // Signals end-of-file to the server once the queued data is sent.
+            finishDataConnection(stream)
         } catch {
             stream.cancel()
             let reply = try? await control.readReply(timeout: min(timeout, 10))
@@ -382,6 +385,17 @@ final class FTPRemoteSession: RemoteSession {
         guard done.isSuccess else {
             if protectData, Self.mentionsTLS(done) { throw Self.dataTLSError(reply: done) }
             throw replyError(done, action: "upload \(path)")
+        }
+    }
+
+    /// Ends a data connection gracefully. On a plain connection closing the write side sends the FIN. On a TLS
+    /// connection URLSessionStreamTask does not pass a write-side close through TLS, so the task is cancelled,
+    /// which closes TLS and TCP in an orderly way after the data already written (verified against pyftpdlib).
+    private func finishDataConnection(_ stream: FTPStream) {
+        if protectData {
+            stream.cancel()
+        } else {
+            stream.closeWrite()
         }
     }
 
@@ -403,6 +417,9 @@ final class FTPRemoteSession: RemoteSession {
 
     private func replyError(_ reply: FTPReply, action: String) -> TransferError {
         let text = TransferError.serverText(reply.message)
+        if protectData, [425, 426, 435, 522, 534].contains(reply.code) || ((400 ..< 600).contains(reply.code) && Self.mentionsTLS(reply)) {
+            return Self.dataTLSError(reply: reply)
+        }
         switch reply.code {
         case 530, 532:
             return TransferError(.authFailed, "Not signed in: \(text)")
@@ -426,7 +443,7 @@ final class FTPRemoteSession: RemoteSession {
         guard let reply else { return false }
         if reply.code == 522 { return true }
         let lower = reply.message.lowercased()
-        return lower.contains("ssl") || lower.contains("tls") || lower.contains("reuse")
+        return lower.contains("ssl") || lower.contains("tls") || lower.contains("reuse") || lower.contains("resumption")
     }
 
     private static func saysMissing(_ text: String) -> Bool {
