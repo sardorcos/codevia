@@ -1338,10 +1338,13 @@ export class App {
 
   private async ensurePreview(): Promise<void> {
     // Rebuild while something changed during the previous build (edit, link click, project switch).
-    for (let i = 0; i < 4 && (this.previewDirty || this.previewHtml === null); i++) {
+    // A build already running is always awaited: a frame that asks for its document meanwhile must get
+    // the new one, not the previous page followed by a reload (see reloadPreviewFrame).
+    for (let i = 0; i < 4 && (this.previewBuilding || this.previewDirty || this.previewHtml === null); i++) {
       if (!this.previewBuilding) this.previewBuilding = this.buildPreviewHtml().finally(() => (this.previewBuilding = null));
       await this.previewBuilding;
     }
+    if (this.previewBuilding) return; // a newer build is on its way; it posts its own document
     this.postPreview();
   }
 
@@ -1429,12 +1432,20 @@ export class App {
     }
   }
 
+  /**
+   * Shows a new document in a frame that already has one. The frame element is replaced, not navigated:
+   * a document posted to the old frame may still be waiting in its message queue, and its
+   * document.open() would cancel a navigation started meanwhile (WebKit does this, per the HTML spec),
+   * leaving the previous page on screen for good.
+   */
   private reloadPreviewFrame(): void {
     const frame = $<HTMLIFrameElement>('#live-preview', this.root);
     if (!frame) return;
-    frame.dataset.ready = '';
-    frame.dataset.sent = '';
-    frame.src = `./preview-host.html?r=${Date.now()}`;
+    const fresh = frame.cloneNode(false) as HTMLIFrameElement;
+    fresh.dataset.ready = '';
+    fresh.dataset.sent = '';
+    fresh.src = `./preview-host.html?r=${Date.now()}`;
+    frame.replaceWith(fresh);
   }
 
   private onPreviewMessage(e: MessageEvent): void {
