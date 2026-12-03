@@ -138,5 +138,705 @@
       "Публикация рядом с кодом",
       "Каждое изменение видно до загрузки"
     ]
+  },
+  "es-ES": {
+    "editor": [
+      "Código en tu bolsillo",
+      "Emmet, autocompletado y errores mientras escribes"
+    ],
+    "light": [
+      "Claro u oscuro",
+      "Toda la app sigue tu tema, editor incluido"
+    ],
+    "inspector": [
+      "Vista previa e inspector",
+      "DOM, estilos y red de tu página"
+    ],
+    "python": [
+      "Python con numpy y pandas",
+      "Gráficos en la consola, sin conexión"
+    ],
+    "js": [
+      "JavaScript y TypeScript",
+      "Imports, console.table, prompt() en el dispositivo"
+    ],
+    "github": [
+      "GitHub en tu bolsillo",
+      "Clona, haz commit y push, ramas y pull requests"
+    ],
+    "learn": [
+      "Aprende practicando",
+      "Lecciones de HTML, JavaScript y Python corregidas"
+    ],
+    "tools": [
+      "Herramientas integradas",
+      "Cliente HTTP, JSON, colores, Markdown, inspector"
+    ],
+    "gallery": [
+      "Empieza con un toque",
+      "Proyectos Tailwind, Vue y Chart.js sin internet"
+    ],
+    "ipadSplit": [
+      "Pensado para iPad",
+      "Archivos, código y vista previa lado a lado"
+    ],
+    "ipadInspector": [
+      "Inspecciona cada elemento",
+      "Estilos, modelo de caja y red"
+    ],
+    "ipadPython": [
+      "Datos sin conexión",
+      "numpy, pandas y matplotlib integrados"
+    ],
+    "ipadLearn": [
+      "Lecciones junto al código",
+      "Escribe, ejecuta y recibe la corrección al momento"
+    ],
+    "ipadGithub": [
+      "GitHub junto al código",
+      "Commit y push desde tu iPad"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "Con un toque, sin necesidad de internet"
+    ],
+    "publish": [
+      "Publica desde tu móvil",
+      "SFTP, FTPS, cPanel, Netlify: solo lo que cambia"
+    ],
+    "ipadPublish": [
+      "Publica junto al código",
+      "Revisa cada cambio antes de publicarlo"
+    ]
+  },
+  "de-DE": {
+    "editor": [
+      "Code in der Tasche",
+      "Emmet, Autovervollständigung, Fehler beim Tippen"
+    ],
+    "light": [
+      "Hell oder dunkel",
+      "Die ganze App folgt deinem Design – samt Editor"
+    ],
+    "inspector": [
+      "Vorschau + Inspektor",
+      "DOM, Styles und Netzwerk deiner Seite"
+    ],
+    "python": [
+      "Python mit numpy & pandas",
+      "Diagramme direkt in der Konsole, offline"
+    ],
+    "js": [
+      "JavaScript & TypeScript",
+      "Imports, console.table, prompt() – auf dem Gerät"
+    ],
+    "github": [
+      "GitHub in der Tasche",
+      "Klonen, Commit, Push, Branches, Pull Requests"
+    ],
+    "learn": [
+      "Lernen in der Praxis",
+      "HTML, JavaScript und Python lernen – mit Prüfung"
+    ],
+    "tools": [
+      "Integrierte Werkzeuge",
+      "HTTP-Client, JSON, Farben, Markdown, Inspektor"
+    ],
+    "gallery": [
+      "Start mit einem Tippen",
+      "Projekte mit Tailwind, Vue, Chart.js – offline"
+    ],
+    "ipadSplit": [
+      "Gemacht fürs iPad",
+      "Dateien, Code und Vorschau nebeneinander"
+    ],
+    "ipadInspector": [
+      "Jedes Element prüfen",
+      "Styles, Box-Modell und Netzwerk"
+    ],
+    "ipadPython": [
+      "Datenanalyse offline",
+      "numpy, pandas, matplotlib integriert"
+    ],
+    "ipadLearn": [
+      "Lektionen neben dem Code",
+      "Schreiben, ausführen, sofort geprüft"
+    ],
+    "ipadGithub": [
+      "GitHub neben dem Code",
+      "Commit und Push direkt vom iPad"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "Mit einem Tippen, ganz ohne Internet"
+    ],
+    "publish": [
+      "Vom Handy veröffentlichen",
+      "SFTP, FTPS, cPanel, Netlify – nur Änderungen"
+    ],
+    "ipadPublish": [
+      "Veröffentlichen am iPad",
+      "Jede Änderung sehen, bevor sie live geht"
+    ]
+  },
+  "fr-FR": {
+    "editor": [
+      "Le code dans la poche",
+      "Emmet, complétion, erreurs signalées en direct"
+    ],
+    "light": [
+      "Clair ou sombre",
+      "Toute l'app suit votre thème, éditeur compris"
+    ],
+    "inspector": [
+      "Aperçu + inspecteur",
+      "DOM, styles et réseau de votre page"
+    ],
+    "python": [
+      "Python, numpy et pandas",
+      "Graphiques dans la console, hors ligne"
+    ],
+    "js": [
+      "JavaScript et TypeScript",
+      "Imports, console.table, prompt() sur l'appareil"
+    ],
+    "github": [
+      "GitHub dans la poche",
+      "Clone, commit, push, branches et pull requests"
+    ],
+    "learn": [
+      "Apprenez en pratiquant",
+      "Leçons HTML, JavaScript et Python vérifiées"
+    ],
+    "tools": [
+      "Outils intégrés",
+      "Client HTTP, JSON, couleurs, Markdown, inspecteur"
+    ],
+    "gallery": [
+      "Démarrez d'un toucher",
+      "Projets Tailwind, Vue, Chart.js, sans Internet"
+    ],
+    "ipadSplit": [
+      "Conçu pour l'iPad",
+      "Fichiers, code et aperçu côte à côte"
+    ],
+    "ipadInspector": [
+      "Inspectez chaque élément",
+      "Styles, modèle de boîte et réseau"
+    ],
+    "ipadPython": [
+      "Data science hors ligne",
+      "numpy, pandas, matplotlib intégrés"
+    ],
+    "ipadLearn": [
+      "Leçons à côté du code",
+      "Écrivez, exécutez, vérification immédiate"
+    ],
+    "ipadGithub": [
+      "GitHub à côté du code",
+      "Commit et push depuis votre iPad"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "Ajoutés d'un toucher, sans Internet"
+    ],
+    "publish": [
+      "Publiez depuis le mobile",
+      "SFTP, FTPS, cPanel, Netlify : juste ce qui change"
+    ],
+    "ipadPublish": [
+      "Publiez à côté du code",
+      "Chaque changement visible avant la mise en ligne"
+    ]
+  },
+  "it": {
+    "editor": [
+      "Il codice in tasca",
+      "Emmet, completamento ed errori mentre scrivi"
+    ],
+    "light": [
+      "Chiaro o scuro",
+      "Tutta l'app segue il tuo tema, editor compreso"
+    ],
+    "inspector": [
+      "Anteprima + ispettore",
+      "DOM, stili e rete della tua pagina"
+    ],
+    "python": [
+      "Python con numpy e pandas",
+      "Grafici nella console, offline"
+    ],
+    "js": [
+      "JavaScript e TypeScript",
+      "Import, console.table, prompt() sul dispositivo"
+    ],
+    "github": [
+      "GitHub in tasca",
+      "Clone, commit, push, branch e pull request"
+    ],
+    "learn": [
+      "Impara facendo",
+      "Lezioni di HTML, JavaScript e Python con verifica"
+    ],
+    "tools": [
+      "Strumenti integrati",
+      "Client HTTP, JSON, colori, Markdown, ispettore"
+    ],
+    "gallery": [
+      "Inizia con un tocco",
+      "Progetti Tailwind, Vue, Chart.js, senza internet"
+    ],
+    "ipadSplit": [
+      "Pensato per iPad",
+      "File, codice e anteprima affiancati"
+    ],
+    "ipadInspector": [
+      "Ispeziona ogni elemento",
+      "Stili, box model e rete"
+    ],
+    "ipadPython": [
+      "Data science offline",
+      "numpy, pandas, matplotlib integrati"
+    ],
+    "ipadLearn": [
+      "Lezioni accanto al codice",
+      "Scrivi, esegui e ricevi subito la verifica"
+    ],
+    "ipadGithub": [
+      "GitHub accanto al codice",
+      "Commit e push dal tuo iPad"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "Con un tocco, senza internet"
+    ],
+    "publish": [
+      "Pubblica dal telefono",
+      "SFTP, FTPS, cPanel, Netlify: solo le modifiche"
+    ],
+    "ipadPublish": [
+      "Pubblica accanto al codice",
+      "Vedi ogni modifica prima che vada online"
+    ]
+  },
+  "pt-BR": {
+    "editor": [
+      "Código no seu bolso",
+      "Emmet, autocompletar e erros enquanto você digita"
+    ],
+    "light": [
+      "Claro ou escuro",
+      "O app inteiro segue seu tema, editor incluso"
+    ],
+    "inspector": [
+      "Prévia + inspetor",
+      "DOM, estilos e rede da sua página"
+    ],
+    "python": [
+      "Python com numpy e pandas",
+      "Gráficos direto no console, offline"
+    ],
+    "js": [
+      "JavaScript e TypeScript",
+      "Imports, console.table, prompt() no aparelho"
+    ],
+    "github": [
+      "GitHub no seu bolso",
+      "Clone, commit, push, branches e pull requests"
+    ],
+    "learn": [
+      "Aprenda na prática",
+      "Lições de HTML, JavaScript e Python com correção"
+    ],
+    "tools": [
+      "Ferramentas integradas",
+      "Cliente HTTP, JSON, cores, Markdown, inspetor"
+    ],
+    "gallery": [
+      "Comece com um toque",
+      "Projetos Tailwind, Vue, Chart.js, sem internet"
+    ],
+    "ipadSplit": [
+      "Feito para iPad",
+      "Arquivos, código e prévia lado a lado"
+    ],
+    "ipadInspector": [
+      "Inspecione cada elemento",
+      "Estilos, box model e rede"
+    ],
+    "ipadPython": [
+      "Ciência de dados offline",
+      "numpy, pandas, matplotlib integrados"
+    ],
+    "ipadLearn": [
+      "Lições ao lado do código",
+      "Escreva, rode e receba a correção na hora"
+    ],
+    "ipadGithub": [
+      "GitHub ao lado do código",
+      "Commit e push direto do iPad"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "Com um toque, sem precisar de internet"
+    ],
+    "publish": [
+      "Publique do celular",
+      "SFTP, FTPS, cPanel, Netlify: só o que mudou"
+    ],
+    "ipadPublish": [
+      "Publique ao lado do código",
+      "Veja cada mudança antes de ir ao ar"
+    ]
+  },
+  "tr": {
+    "editor": [
+      "Kod cebinizde",
+      "Emmet, otomatik tamamlama, yazarken hatalar"
+    ],
+    "light": [
+      "Açık veya koyu",
+      "Tüm uygulama temanıza uyar, editör dahil"
+    ],
+    "inspector": [
+      "Önizleme + denetçi",
+      "Sayfanızın DOM'u, stilleri ve ağ trafiği"
+    ],
+    "python": [
+      "numpy ve pandas ile Python",
+      "Grafikler doğrudan konsolda, çevrimdışı"
+    ],
+    "js": [
+      "JavaScript ve TypeScript",
+      "Import, console.table, prompt() — cihazda"
+    ],
+    "github": [
+      "GitHub cebinizde",
+      "Klonlama, commit, push, dallar, pull request'ler"
+    ],
+    "learn": [
+      "Yaparak öğrenin",
+      "Kontrollü HTML, JavaScript ve Python dersleri"
+    ],
+    "tools": [
+      "Yerleşik araçlar",
+      "HTTP istemcisi, JSON, renkler, Markdown, denetçi"
+    ],
+    "gallery": [
+      "Tek dokunuşla başlayın",
+      "Tailwind, Vue, Chart.js projeleri — internetsiz"
+    ],
+    "ipadSplit": [
+      "iPad için tasarlandı",
+      "Dosyalar, kod ve önizleme yan yana"
+    ],
+    "ipadInspector": [
+      "Her öğeyi inceleyin",
+      "Stiller, kutu modeli ve ağ"
+    ],
+    "ipadPython": [
+      "Çevrimdışı veri bilimi",
+      "numpy, pandas, matplotlib yerleşik"
+    ],
+    "ipadLearn": [
+      "Dersler kodun yanında",
+      "Yazın, çalıştırın, anında kontrol edilsin"
+    ],
+    "ipadGithub": [
+      "GitHub kodun yanında",
+      "iPad'den commit ve push"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "Tek dokunuşla, internet gerekmeden"
+    ],
+    "publish": [
+      "Telefondan yayımlayın",
+      "SFTP, FTPS, cPanel, Netlify — yalnızca değişenler"
+    ],
+    "ipadPublish": [
+      "Kodun yanında yayımlayın",
+      "Her değişikliği yayına girmeden görün"
+    ]
+  },
+  "uk": {
+    "editor": [
+      "Код у кишені",
+      "Справжній редактор: Emmet, підказки, помилки вмить"
+    ],
+    "light": [
+      "Світла й темна тема",
+      "Увесь застосунок і редактор — у вашому стилі"
+    ],
+    "inspector": [
+      "Перегляд та інспектор",
+      "DOM, стилі та мережа вашої сторінки"
+    ],
+    "python": [
+      "Python з numpy і pandas",
+      "Графіки просто в консолі, офлайн"
+    ],
+    "js": [
+      "JavaScript і TypeScript",
+      "Імпорти, console.table, prompt() — на пристрої"
+    ],
+    "github": [
+      "GitHub у кишені",
+      "Клон, коміт, пуш, гілки та pull request’и"
+    ],
+    "learn": [
+      "Вчіться на практиці",
+      "Уроки HTML, JavaScript і Python з перевіркою"
+    ],
+    "tools": [
+      "Вбудовані інструменти",
+      "HTTP-клієнт, JSON, кольори, Markdown, інспектор"
+    ],
+    "gallery": [
+      "Старт одним дотиком",
+      "Проєкти на Tailwind, Vue, Chart.js — офлайн"
+    ],
+    "ipadSplit": [
+      "Створено для iPad",
+      "Файли, код і попередній перегляд поруч"
+    ],
+    "ipadInspector": [
+      "Інспектор елементів",
+      "Стилі, блокова модель і мережа"
+    ],
+    "ipadPython": [
+      "Аналіз даних офлайн",
+      "numpy, pandas, matplotlib вбудовано"
+    ],
+    "ipadLearn": [
+      "Уроки поруч із кодом",
+      "Пишіть, запускайте, отримуйте перевірку"
+    ],
+    "ipadGithub": [
+      "GitHub поруч із кодом",
+      "Коміт і пуш просто з iPad"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "Одним дотиком, без інтернету"
+    ],
+    "publish": [
+      "Публікація з телефона",
+      "SFTP, FTPS, cPanel, Netlify — лише зміни"
+    ],
+    "ipadPublish": [
+      "Публікація поруч із кодом",
+      "Кожну зміну видно до завантаження"
+    ]
+  },
+  "zh-Hans": {
+    "editor": [
+      "口袋里的代码",
+      "真正的编辑器：Emmet、自动补全、实时报错"
+    ],
+    "light": [
+      "浅色或深色",
+      "整个 App 随主题切换，编辑器也不例外"
+    ],
+    "inspector": [
+      "实时预览 + 检查器",
+      "查看页面的 DOM、样式和网络"
+    ],
+    "python": [
+      "离线运行 Python",
+      "内置 numpy、pandas，控制台直接出图"
+    ],
+    "js": [
+      "JavaScript 与 TypeScript",
+      "导入、console.table、prompt()，本机运行"
+    ],
+    "github": [
+      "口袋里的 GitHub",
+      "克隆、提交、推送、分支和 pull request"
+    ],
+    "learn": [
+      "边做边学",
+      "HTML、JavaScript、Python 课程，自动检查"
+    ],
+    "tools": [
+      "内置工具",
+      "HTTP 客户端、JSON、颜色、Markdown、检查器"
+    ],
+    "gallery": [
+      "一键开始",
+      "Tailwind、Vue、Chart.js 项目，无需联网"
+    ],
+    "ipadSplit": [
+      "为 iPad 打造",
+      "文件、代码和预览并排显示"
+    ],
+    "ipadInspector": [
+      "检查任意元素",
+      "样式、盒模型和网络"
+    ],
+    "ipadPython": [
+      "离线数据科学",
+      "内置 numpy、pandas、matplotlib"
+    ],
+    "ipadLearn": [
+      "课程就在代码旁",
+      "编写、运行，立即检查"
+    ],
+    "ipadGithub": [
+      "GitHub 就在代码旁",
+      "在 iPad 上提交和推送"
+    ],
+    "ipadLibs": [
+      "Tailwind、Bootstrap、Vue",
+      "一键添加，无需联网"
+    ],
+    "publish": [
+      "用手机发布网站",
+      "SFTP、FTPS、cPanel、Netlify，只传改动"
+    ],
+    "ipadPublish": [
+      "在代码旁发布",
+      "上线前查看每一处更改"
+    ]
+  },
+  "ja": {
+    "editor": [
+      "ポケットにコードを",
+      "Emmet、自動補完、入力中のエラー表示"
+    ],
+    "light": [
+      "ライトもダークも",
+      "エディタまでアプリ全体がテーマに対応"
+    ],
+    "inspector": [
+      "プレビュー＋インスペクタ",
+      "ページのDOM、スタイル、ネットワーク"
+    ],
+    "python": [
+      "オフラインでPython",
+      "numpyとpandas搭載、グラフはコンソールに"
+    ],
+    "js": [
+      "JavaScriptとTypeScript",
+      "インポート、console.table、prompt()をデバイスで"
+    ],
+    "github": [
+      "ポケットにGitHubを",
+      "コミット、プッシュ、ブランチ、pull request"
+    ],
+    "learn": [
+      "手を動かして学ぶ",
+      "HTML・JavaScript・Pythonレッスン、自動チェック付き"
+    ],
+    "tools": [
+      "ツールを内蔵",
+      "HTTPクライアント、JSON、カラー、Markdown"
+    ],
+    "gallery": [
+      "ワンタップで開始",
+      "Tailwind、Vue、Chart.jsをオフラインで"
+    ],
+    "ipadSplit": [
+      "iPadのために",
+      "ファイル、コード、プレビューを並べて"
+    ],
+    "ipadInspector": [
+      "あらゆる要素を検証",
+      "スタイル、ボックスモデル、ネットワーク"
+    ],
+    "ipadPython": [
+      "オフラインでデータ分析",
+      "numpy、pandas、matplotlibを搭載"
+    ],
+    "ipadLearn": [
+      "コードの横でレッスン",
+      "書いて、実行して、すぐにチェック"
+    ],
+    "ipadGithub": [
+      "コードの横にGitHub",
+      "iPadからコミットとプッシュ"
+    ],
+    "ipadLibs": [
+      "Tailwind、Bootstrap、Vue",
+      "ワンタップで追加、ネット接続不要"
+    ],
+    "publish": [
+      "スマホからサイト公開",
+      "SFTP、FTPS、cPanel、Netlify。差分だけ"
+    ],
+    "ipadPublish": [
+      "コードの横で公開",
+      "公開前にすべての変更を確認"
+    ]
+  },
+  "ko": {
+    "editor": [
+      "주머니 속 코드",
+      "Emmet, 자동 완성, 입력 중 오류 표시"
+    ],
+    "light": [
+      "라이트 또는 다크",
+      "편집기까지 앱 전체가 테마를 따라갑니다"
+    ],
+    "inspector": [
+      "미리보기 + 인스펙터",
+      "페이지의 DOM, 스타일, 네트워크"
+    ],
+    "python": [
+      "오프라인 Python",
+      "numpy와 pandas 내장, 차트는 콘솔에 바로"
+    ],
+    "js": [
+      "JavaScript와 TypeScript",
+      "import, console.table, prompt() — 기기에서"
+    ],
+    "github": [
+      "주머니 속 GitHub",
+      "클론, 커밋, 푸시, 브랜치, pull request"
+    ],
+    "learn": [
+      "직접 해 보며 배우기",
+      "자동 확인되는 HTML, JavaScript, Python 레슨"
+    ],
+    "tools": [
+      "내장 도구",
+      "HTTP 클라이언트, JSON, 색상, Markdown, 인스펙터"
+    ],
+    "gallery": [
+      "탭 한 번으로 시작",
+      "Tailwind, Vue, Chart.js 프로젝트 — 오프라인"
+    ],
+    "ipadSplit": [
+      "iPad를 위한 설계",
+      "파일, 코드, 미리보기를 나란히"
+    ],
+    "ipadInspector": [
+      "모든 요소를 검사",
+      "스타일, 박스 모델, 네트워크"
+    ],
+    "ipadPython": [
+      "오프라인 데이터 과학",
+      "numpy, pandas, matplotlib 내장"
+    ],
+    "ipadLearn": [
+      "코드 옆의 레슨",
+      "작성하고 실행하면 바로 확인"
+    ],
+    "ipadGithub": [
+      "코드 옆의 GitHub",
+      "iPad에서 커밋하고 푸시"
+    ],
+    "ipadLibs": [
+      "Tailwind, Bootstrap, Vue",
+      "탭 한 번으로 추가, 인터넷 불필요"
+    ],
+    "publish": [
+      "휴대폰에서 바로 게시",
+      "SFTP, FTPS, cPanel, Netlify — 변경분만"
+    ],
+    "ipadPublish": [
+      "코드 옆에서 게시",
+      "게시 전에 모든 변경 사항 확인"
+    ]
   }
 }

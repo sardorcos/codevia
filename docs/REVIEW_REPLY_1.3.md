@@ -16,7 +16,7 @@ What we found and changed:
 
 3. Features that need an account. In 1.2.0 our notes said that GitHub sign-in needs the reviewer's own account, so those features could not be tried. Version 1.3.0 comes with demo access (a GitHub token limited to one demo repository and a Neocities demo key) and exact steps for every feature in the review notes.
 
-4. Undocumented interactions. Every gesture and keyboard shortcut is now listed in Settings → Gestures & shortcuts, and settings that used to appear only in some situations are always visible.
+4. Undocumented interactions. Every gesture and keyboard shortcut is now listed in Settings → Gestures and keyboard shortcuts, and settings that used to appear only in some situations are always visible.
 
 5. Our submission history. We withdrew 1.1.0 from review and resubmitted the same version record as 1.2.0 a few hours later, with substantial changes made through the App Store Connect API. We understand this may have looked unusual. It was an attempt to ship our latest work faster, not to influence the review. From now on we will only submit a version after the previous one is decided.
 
