@@ -57,10 +57,19 @@ plugin never does.
 
 The `ios-build` job of `.github/workflows/ci.yml` builds the whole app (Release, iOS) and its step
 "Report linked cryptography (informational)" prints how many BoringSSL and bcrypt symbols are present in
-the final, linked app binary after dead-code stripping. See the CI run for the numbers; they are copied
-into the section below when the branch is updated.
+the final, linked app binary after dead-code stripping. Result of the first run on `release/1.3-transfer`
+(Xcode 26, Release, arm64):
 
-<!-- CI-EVIDENCE -->
+* `CCryptoBoringSSL_*` defined symbols in `App.app/App`: **3586**, including
+  `CCryptoBoringSSL_AES_encrypt`, `_AES_ctr128_encrypt`, `_AES_cbc_encrypt`, `_BCM_aes_encrypt`, … The
+  linker keeps them because Citadel's Swift types that reference them (RSA, AES-CTR, DH group 14) are
+  reachable through protocol-conformance metadata, even though the plugin never instantiates them.
+* Citadel bcrypt / Blowfish: **9** symbols (`citadel_bcrypt_pbkdf`, `citadel_Blowfish_*`, `citadel_blf_enc`).
+* System frameworks linked: `CryptoKit.framework`, `Security.framework`.
+
+So the honest description is: *the app performs encryption only through Apple's frameworks, but its
+binary also contains an unused copy of BoringSSL and a small unused Blowfish/bcrypt implementation that
+come with the Citadel SSH library.*
 
 ## Consequences of the restricted algorithm set
 
