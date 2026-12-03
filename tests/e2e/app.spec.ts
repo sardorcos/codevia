@@ -161,6 +161,33 @@ test.describe('Codevia Pocket', () => {
     await expect(previewFrame(page).getByRole('heading', { name: 'Привет, Codevia!' })).toBeVisible({ timeout: 30_000 });
   });
 
+  test('PHP link with a slow page: the frame gets the new page only, never the previous one first', async ({ page }) => {
+    // Regression: when the PHP run outlasted the new frame's start, the frame was sent the previous page and
+    // then navigated; in WebKit the queued document.open() cancelled that navigation and the old page stayed.
+    const rendered: string[] = [];
+    await page.exposeFunction('__previewDocument', (kind: string) => rendered.push(kind));
+    await page.addInitScript(() => {
+      addEventListener('message', (e) => {
+        const d = e.data as { type?: string; html?: string } | null;
+        if (window === window.top || d?.type !== 'codevia:render' || typeof d.html !== 'string') return;
+        const kind = d.html.includes('Привет, Codevia') ? 'codevia' : d.html.includes('Привет, гость') ? 'guest' : 'other';
+        (window as unknown as { __previewDocument(k: string): void }).__previewDocument(kind);
+      });
+    });
+    await startWithSamples(page);
+    await openProject(page, 'PHP');
+    await page.locator('.row-button', { hasText: 'view.php' }).click();
+    await page.locator('.cm-content').click();
+    await page.keyboard.press(`${mod(page)}+End`);
+    await page.keyboard.insertText("\nif (isset($_GET['name'])) usleep(1500000);\n");
+    await page.locator('.nav-item', { hasText: 'Просмотр' }).click();
+    await expect(previewFrame(page).getByRole('heading', { name: 'Привет, гость!' })).toBeVisible({ timeout: 60_000 });
+    const before = rendered.length;
+    await previewFrame(page).getByRole('link', { name: /Передать имя/ }).click();
+    await expect(previewFrame(page).getByRole('heading', { name: 'Привет, Codevia!' })).toBeVisible({ timeout: 30_000 });
+    expect(rendered.slice(before)).toEqual(['codevia']);
+  });
+
   test('files: create, rename, delete with automatic version, restore from history', async ({ page }) => {
     await startWithSamples(page);
     await openProject(page, 'Сайт-портфолио');
