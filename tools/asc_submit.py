@@ -374,11 +374,39 @@ def attach_build(asc, app, version, meta):
     log(f"Build attached: {b['attributes']['version']} ({b['id']})")
 
 
+REVIEW_SECRETS = {
+    "{{GITHUB_DEMO_USER}}": "REVIEW_GITHUB_USER",
+    "{{GITHUB_DEMO_REPO}}": "REVIEW_GITHUB_REPO",
+    "{{GITHUB_DEMO_TOKEN}}": "REVIEW_GITHUB_TOKEN",
+    "{{NEOCITIES_DEMO_KEY}}": "REVIEW_NEOCITIES_KEY",
+}
+
+
+def fill_review_secrets(notes):
+    """Demo credentials live only in Codemagic's secure group, never in the repository: the notes in
+    metadata.json hold placeholders that are filled at submit time. Returns (notes, unfilled placeholders)."""
+    missing = []
+    for ph, env in REVIEW_SECRETS.items():
+        if ph in notes:
+            value = os.environ.get(env, "").strip()
+            if value:
+                notes = notes.replace(ph, value)
+            else:
+                missing.append(ph)
+    return notes, missing
+
+
 def apply_review_detail(asc, version, meta):
     contact = {k: os.environ.get(e, "").strip() for k, e in (
         ("contactFirstName", "REVIEW_FIRST_NAME"), ("contactLastName", "REVIEW_LAST_NAME"),
         ("contactPhone", "REVIEW_PHONE"), ("contactEmail", "REVIEW_EMAIL"))}
-    attrs = {"demoAccountRequired": False, "notes": meta["reviewNotes"]}
+    notes, missing = fill_review_secrets(meta["reviewNotes"])
+    attrs = {"demoAccountRequired": False, "notes": notes}
+    demo_user = os.environ.get("REVIEW_GITHUB_USER", "").strip()
+    demo_token = os.environ.get("REVIEW_GITHUB_TOKEN", "").strip()
+    if demo_user and demo_token:
+        # Sign-in features (GitHub) need demo access: Apple's own fields carry it, notes explain how to use it.
+        attrs.update({"demoAccountRequired": True, "demoAccountName": demo_user, "demoAccountPassword": demo_token})
     if all(contact.values()):
         attrs.update(contact)
     else:
@@ -390,8 +418,8 @@ def apply_review_detail(asc, version, meta):
     else:
         asc.call("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
                                                                "relationships": {"appStoreVersion": rel("appStoreVersions", version["id"])}}})
-    log("Review details set")
-    return all(contact.values())
+    log("Review details set" + (f" — placeholders without values: {', '.join(missing)}" if missing else ""))
+    return all(contact.values()) and not missing
 
 
 def submit(asc, app, version):
@@ -537,7 +565,7 @@ def main():
             raise SystemExit("Cannot submit until the steps above succeed")
         check_urls(meta)
         if not has_contact:
-            raise SystemExit("Cannot submit: review contact (REVIEW_FIRST_NAME/LAST_NAME/PHONE/EMAIL) is missing")
+            raise SystemExit("Cannot submit: review contact (REVIEW_*) or demo credentials for the review notes (REVIEW_GITHUB_*, REVIEW_NEOCITIES_KEY) are missing")
         submit(asc, app, version)
     else:
         log("Metadata applied. Run with --submit to send for review.")

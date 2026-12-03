@@ -366,3 +366,44 @@ test('new project: the "Ready-made projects" tab shows only the gallery', async 
   await expect(page.locator('[data-np-panel="tpl"]')).toBeHidden();
   await expect(page.locator('[data-np-panel="gallery"]')).toBeVisible();
 });
+
+test('publish: Netlify profile, change preview, publish only what Netlify asks for', async ({ page }) => {
+  const deploys: Array<{ files: Record<string, string> }> = [];
+  const uploads: string[] = [];
+  await page.route('https://api.netlify.com/**', async (route) => {
+    const req = route.request();
+    const url = req.url();
+    if (url.endsWith('/sites?per_page=100')) return route.fulfill({ json: [{ id: 'site1', name: 'portfolio', ssl_url: 'https://portfolio.netlify.app' }] });
+    if (url.endsWith('/sites/site1')) return route.fulfill({ json: { id: 'site1' } });
+    if (url.endsWith('/sites/site1/deploys') && req.method() === 'POST') {
+      const body = req.postDataJSON() as { files: Record<string, string> };
+      deploys.push(body);
+      return route.fulfill({ json: { id: 'dep1', required: [body.files['/index.html']] } });
+    }
+    if (url.includes('/deploys/dep1/files/')) {
+      uploads.push(url.split('/files/')[1]!);
+      return route.fulfill({ json: {} });
+    }
+    if (url.endsWith('/deploys/dep1')) return route.fulfill({ json: { state: 'ready', ssl_url: 'https://portfolio.netlify.app' } });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  await start(page);
+  await openProject(page, 'Сайт-портфолио');
+  await page.locator('[data-action="tools"]').click();
+  await page.locator('[data-tool="publish"]').click();
+  await page.getByRole('button', { name: /Добавить место публикации/ }).click();
+  await page.locator('[data-kind="netlify"]').click();
+  await page.locator('[data-f="token"]').fill('nfp_test_token');
+  await page.getByRole('button', { name: 'Загрузить сайты' }).click();
+  await expect(page.locator('[data-site-select]')).toContainText('portfolio');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(page.locator('.pub-group').first()).toContainText('Новые');
+  await page.locator('[data-publish]').click();
+  await expect(page.locator('.tool-layer')).toContainText('Опубликовано', { timeout: 20_000 });
+  expect(Object.keys(deploys[0]!.files)).toContain('/index.html');
+  expect(uploads).toEqual(['index.html']);
+  // The next publish knows what is already online.
+  await page.locator('.gh-subhead [data-gh-back]').click();
+  await page.locator('[data-open]').first().click();
+  await expect(page.locator('.tool-layer')).toContainText('Всё уже опубликовано');
+});

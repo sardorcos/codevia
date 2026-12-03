@@ -3,7 +3,7 @@
 // Runs the production build in Chromium with the device's viewport, captures real screens, then frames
 // them with a caption. Python charts need the bundled packages (CI build with CODEVIA_PY_STRICT=1).
 import { spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const PORT = 4599;
@@ -11,47 +11,14 @@ const BASE = `http://127.0.0.1:${PORT}/`;
 const locales = (process.argv[2] ?? 'en-US,ru').split(',');
 const OUT = 'appstore';
 
-const CAPTIONS = {
-  'en-US': {
-    editor: ['Code in your pocket', 'A real editor: Emmet, autocomplete, errors as you type'],
-    light: ['Light or dark', 'The whole app follows your theme — editor included'],
-    inspector: ['Live preview + inspector', 'DOM, styles and network of your page'],
-    python: ['Python with numpy & pandas', 'Charts right in the console, offline'],
-    js: ['JavaScript & TypeScript', 'Imports, console.table, prompt() — on device'],
-    github: ['GitHub in your pocket', 'Clone, commit, push, branches and pull requests'],
-    learn: ['Learn by doing', 'HTML, JavaScript and Python lessons with checks'],
-    tools: ['Tools built in', 'HTTP client, JSON, colours, Markdown, inspector'],
-    json: ['JSON, made readable', 'Format, validate and browse it as a tree'],
-    gallery: ['Start in one tap', 'Tailwind, Vue, Chart.js projects — no internet'],
-    ipadSplit: ['Made for iPad', 'Files, code and preview side by side'],
-    ipadInspector: ['Inspect any element', 'Styles, box model and network'],
-    ipadPython: ['Data science, offline', 'numpy, pandas, matplotlib built in'],
-    ipadLearn: ['Lessons beside your code', 'Write, run and get checked instantly'],
-    ipadGithub: ['GitHub beside your code', 'Commit and push from your iPad'],
-    ipadLibs: ['Tailwind, Bootstrap, Vue', 'Added in one tap, no internet needed'],
-  },
-  ru: {
-    editor: ['Код в кармане', 'Настоящий редактор: Emmet, подсказки, ошибки на лету'],
-    light: ['Светлая и тёмная тема', 'Всё приложение и редактор — в вашем стиле'],
-    inspector: ['Предпросмотр и инспектор', 'DOM, стили и сеть вашей страницы'],
-    python: ['Python с numpy и pandas', 'Графики прямо в консоли, офлайн'],
-    js: ['JavaScript и TypeScript', 'Импорты, console.table, prompt() — на устройстве'],
-    github: ['GitHub в кармане', 'Клон, коммит, пуш, ветки и pull request’ы'],
-    learn: ['Учитесь на практике', 'Уроки HTML, JavaScript и Python с проверкой'],
-    tools: ['Инструменты внутри', 'HTTP-клиент, JSON, цвета, Markdown, инспектор'],
-    json: ['Понятный JSON', 'Форматирование, проверка и дерево'],
-    gallery: ['Старт в одно касание', 'Проекты на Tailwind, Vue, Chart.js — без интернета'],
-    ipadSplit: ['Создано для iPad', 'Файлы, код и предпросмотр рядом'],
-    ipadInspector: ['Инспектор элементов', 'Стили, блочная модель и сеть'],
-    ipadPython: ['Анализ данных офлайн', 'numpy, pandas, matplotlib встроены'],
-    ipadLearn: ['Уроки рядом с кодом', 'Пишите, запускайте, получайте проверку'],
-    ipadGithub: ['GitHub рядом с кодом', 'Коммит и пуш прямо с iPad'],
-    ipadLibs: ['Tailwind, Bootstrap, Vue', 'Одной кнопкой, без интернета'],
-  },
-};
+/** Captions per App Store locale (scripts/store-captions.json); missing locales fall back to English. */
+const CAPTIONS = JSON.parse(readFileSync(new URL('./store-captions.json', import.meta.url), 'utf8'));
+/** App Store locale → interface language of the app. */
+const APP_LANG = { 'en-US': 'en', ru: 'ru', 'es-ES': 'es', 'de-DE': 'de', 'fr-FR': 'fr', it: 'it', 'pt-BR': 'pt-BR', tr: 'tr', uk: 'uk', 'zh-Hans': 'zh-Hans', ja: 'ja', ko: 'ko' };
+const appLang = (locale) => APP_LANG[locale] ?? locale.split('-')[0];
 
 /** Shots taken in the light theme (framed on a light background). */
-const LIGHT = new Set(['light', 'js', 'learn', 'tools', 'gallery', 'ipadInspector', 'ipadLearn', 'ipadLibs']);
+const LIGHT = new Set(['light', 'js', 'learn', 'tools', 'gallery', 'ipadInspector', 'ipadLearn', 'ipadLibs', 'ipadPublish']);
 
 const PY_CHART = `import numpy as np
 import pandas as pd
@@ -71,7 +38,7 @@ await new Promise((r) => setTimeout(r, 2500));
 const browser = await chromium.launch();
 
 async function session(locale, device, scheme = 'dark') {
-  const lang = locale.split('-')[0];
+  const lang = appLang(locale);
   const ctx = await browser.newContext({
     colorScheme: scheme,
     viewport: device === 'iphone' ? { width: 440, height: 956 } : { width: 1024, height: 1366 },
@@ -133,6 +100,29 @@ const tree = async (page) => {
   await page.locator('.tool-layer button', { hasText: /^(Tree|Дерево)$/ }).first().click();
   await page.waitForTimeout(800);
 };
+/** A publish profile as it looks after an earlier publish: some files unchanged, one edited, one removed. */
+const seedPublish = async (page) => {
+  await page.evaluate(async () => {
+    const app = globalThis.__codevia;
+    const p = app.s.project;
+    const hex = async (f) => {
+      const bytes = f.text ? new TextEncoder().encode(f.content) : f.data;
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    };
+    const files = {};
+    for (const [path, f] of Object.entries(p.files)) files[path] = path.endsWith('index.html') ? 'old' : await hex(f);
+    delete files['js/app.js'];
+    files['old-promo.html'] = 'old';
+    const profile = {
+      id: 'demo-sftp', name: 'example.com', kind: 'sftp', host: 'example.com', port: 22, username: 'deploy', remoteDir: '/var/www/portfolio',
+      authType: 'key', hostKeyFingerprint: 'SHA256:4Qe0m0WbCjJ0YTlXb3Zp1v8f9Kx2nHq5sR7tU1wYzAE', siteUrl: 'https://example.com',
+      excludes: ['.git/', 'node_modules/', '.env', '.env.*', '.DS_Store', '*.log', 'README.md'], deleteRemoved: true,
+      last: { at: new Date(Date.now() - 86_400_000).toISOString(), files, url: 'https://example.com' },
+    };
+    await app.repo.updateMeta(p, { publish: [profile] });
+  });
+};
+
 const lesson = async (page) => {
   await page.locator('[data-course="web"]').click();
   await page.locator('[data-lesson]').first().click();
@@ -158,10 +148,10 @@ const solvedLesson = async (page, ru) => {
 /** One fresh app per shot group: dark or light theme, samples loaded. */
 async function withApp(locale, device, scheme, fn) {
   const { ctx, page } = await session(locale, device, scheme);
-  await page.goto(`${BASE}?lang=${locale.split('-')[0]}&e2e=1`);
+  await page.goto(`${BASE}?lang=${appLang(locale)}&e2e=1`);
   await page.locator('.row-button').first().waitFor();
   // Transient toasts would cover the screens.
-  await page.addStyleTag({ content: '.toast{display:none!important}' });
+  await page.addStyleTag({ content: '.toast,.tip-card{display:none!important}' });
   try {
     return await fn(page);
   } finally {
@@ -196,9 +186,12 @@ async function iphone(locale) {
     shots.github = await page.screenshot();
     await page.locator('.tool-layer [data-tool-close]').click();
 
-    await tools(page, 'json');
-    await tree(page);
-    shots.json = await page.screenshot();
+    await seedPublish(page);
+    await tools(page, 'publish');
+    await page.locator('[data-open]').first().click();
+    await page.locator('.pub-group').first().waitFor();
+    await page.waitForTimeout(400);
+    shots.publish = await page.screenshot();
     await page.locator('.tool-layer [data-tool-close]').click();
     await home(page);
 
@@ -242,7 +235,7 @@ async function iphone(locale) {
     shots.gallery = await page.screenshot();
   });
   // Store order.
-  const order = ['editor', 'light', 'inspector', 'python', 'js', 'github', 'learn', 'tools', 'json', 'gallery'];
+  const order = ['editor', 'light', 'inspector', 'python', 'js', 'publish', 'github', 'learn', 'tools', 'gallery'];
   return Object.fromEntries(order.filter((k) => shots[k]).map((k) => [k, shots[k]]));
 }
 
@@ -279,11 +272,18 @@ async function ipad(locale) {
     await page.waitForTimeout(800);
     shots.ipadLibs = await page.screenshot();
     await page.locator('.tool-layer [data-tool-close]').click();
+    await seedPublish(page);
+    await tools(page, 'publish');
+    await page.locator('[data-open]').first().click();
+    await page.locator('.pub-group').first().waitFor();
+    await page.waitForTimeout(400);
+    shots.ipadPublish = await page.screenshot();
+    await page.locator('.tool-layer [data-tool-close]').click();
     await home(page);
     await solvedLesson(page, locale === 'ru');
     shots.ipadLearn = await page.screenshot();
   });
-  const order = ['ipadSplit', 'ipadInspector', 'ipadPython', 'ipadLearn', 'ipadGithub', 'ipadLibs'];
+  const order = ['ipadSplit', 'ipadInspector', 'ipadPython', 'ipadPublish', 'ipadLearn', 'ipadGithub', 'ipadLibs'];
   return Object.fromEntries(order.filter((k) => shots[k]).map((k) => [k, shots[k]]));
 }
 
