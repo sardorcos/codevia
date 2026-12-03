@@ -1,0 +1,154 @@
+name: Transfer plugin
+on:
+  push:
+    branches: ["release/**"]
+    paths:
+      - "plugins/transfer/**"
+      - ".github/workflows/transfer.yml"
+  workflow_dispatch:
+
+jobs:
+  # Unit tests plus integration tests against local SFTP / FTP / FTPS servers (and test.rebex.net).
+  swift-test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: ./scripts/select-xcode.sh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test server packages
+        run: python -m pip install --quiet asyncssh pyftpdlib pyopenssl cryptography
+
+      - name: Create keys, certificate and server folders
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/transfer"
+          TS="$GITHUB_WORKSPACE/plugins/transfer/test-servers"
+          mkdir -p "$W/sftp-root" "$W/ftp-root" "$W/sshd-root"
+          cd "$W"
+          ssh-keygen -q -t ed25519 -N "" -C sftp-host -f sftp_host_ed25519
+          ssh-keygen -q -t ed25519 -N "" -C sshd-host -f sshd_host_ed25519
+          ssh-keygen -q -t ed25519 -N "" -C client -f client_ed25519
+          ssh-keygen -q -t ecdsa -b 256 -N "" -C client -f client_ecdsa
+          ssh-keygen -q -t rsa -b 3072 -N "" -C client -f client_rsa
+          cp client_rsa client_rsa_pem
+          ssh-keygen -q -p -P "" -N "" -m PEM -f client_rsa_pem
+          head -1 client_rsa_pem
+          SEED_KEY=$(python "$TS/make_test_material.py" seed "$W")
+          CERT_FP=$(python "$TS/make_test_material.py" cert "$W")
+          cat client_ed25519.pub client_ecdsa.pub seed.pub > sftp_authorized_keys
+          cat client_rsa.pub > sshd_authorized_keys
+          chmod 600 ./*_ed25519 client_* sftp_authorized_keys sshd_authorized_keys
+          HOST_FP=$(ssh-keygen -lf sftp_host_ed25519.pub | awk '{print $2}')
+          echo "SFTP host key: $HOST_FP"
+          echo "FTPS certificate: $CERT_FP"
+          {
+            echo "TRANSFER_WORK=$W"
+            echo "CODEVIA_SFTP_PORT=2201"
+            echo "CODEVIA_SFTP_USER=tester"
+            echo "CODEVIA_SFTP_PASSWORD=sftp-test-password"
+            echo "CODEVIA_SFTP_ROOT=$W/sftp-root"
+            echo "CODEVIA_SFTP_HOSTKEY_FP=$HOST_FP"
+            echo "CODEVIA_SFTP_SEED_KEY=$SEED_KEY"
+            echo "CODEVIA_SFTP_ED25519_KEY_FILE=$W/client_ed25519"
+            echo "CODEVIA_SFTP_ECDSA_KEY_FILE=$W/client_ecdsa"
+            echo "CODEVIA_SSHD_PORT=2222"
+            echo "CODEVIA_SSHD_USER=$USER"
+            echo "CODEVIA_SSHD_ROOT=$W/sshd-root"
+            echo "CODEVIA_SSHD_RSA_KEY_FILE=$W/client_rsa"
+            echo "CODEVIA_SSHD_RSA_PEM_FILE=$W/client_rsa_pem"
+            echo "CODEVIA_FTP_PORT=2121"
+            echo "CODEVIA_FTPS_PORT=2122"
+            echo "CODEVIA_FTPS_IMPLICIT_PORT=2990"
+            echo "CODEVIA_FTP_USER=tester"
+            echo "CODEVIA_FTP_PASSWORD=ftp-test-password"
+            echo "CODEVIA_FTP_ROOT=$W/ftp-root"
+            echo "CODEVIA_FTPS_CERT_FP=$CERT_FP"
+          } >> "$GITHUB_ENV"
+
+      - name: Start test servers
+        run: |
+          set -euo pipefail
+          W="$TRANSFER_WORK"
+          TS="$GITHUB_WORKSPACE/plugins/transfer/test-servers"
+          nohup python "$TS/sftp_server.py" --port "$CODEVIA_SFTP_PORT" --host-key "$W/sftp_host_ed25519" \
+            --authorized-keys "$W/sftp_authorized_keys" --root "$CODEVIA_SFTP_ROOT" \
+            --user "$CODEVIA_SFTP_USER" --password "$CODEVIA_SFTP_PASSWORD" > "$W/sftp.log" 2>&1 &
+          nohup python "$TS/ftp_server.py" --root "$CODEVIA_FTP_ROOT" --user "$CODEVIA_FTP_USER" \
+            --password "$CODEVIA_FTP_PASSWORD" --plain-port "$CODEVIA_FTP_PORT" --explicit-port "$CODEVIA_FTPS_PORT" \
+            --implicit-port "$CODEVIA_FTPS_IMPLICIT_PORT" --cert "$W/cert.pem" --key "$W/key.pem" > "$W/ftp.log" 2>&1 &
+          # OpenSSH's own sshd, for RSA keys (the asyncssh server does not accept the rsa-sha2-256 key name).
+          cat > "$W/sshd_config" <<EOF
+          Port $CODEVIA_SSHD_PORT
+          ListenAddress 127.0.0.1
+          HostKey $W/sshd_host_ed25519
+          PidFile $W/sshd.pid
+          AuthorizedKeysFile $W/sshd_authorized_keys
+          PubkeyAuthentication yes
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          UsePAM no
+          StrictModes no
+          AllowUsers $USER
+          Subsystem sftp internal-sftp
+          EOF
+          /usr/sbin/sshd -V 2>&1 || true
+          sudo /usr/sbin/sshd -t -f "$W/sshd_config"
+          sudo /usr/sbin/sshd -f "$W/sshd_config" -E "$W/sshd.log"
+          for port in "$CODEVIA_SFTP_PORT" "$CODEVIA_FTP_PORT" "$CODEVIA_FTPS_PORT" "$CODEVIA_FTPS_IMPLICIT_PORT" "$CODEVIA_SSHD_PORT"; do
+            for _ in $(seq 1 30); do nc -z 127.0.0.1 "$port" && break; sleep 1; done
+            nc -z 127.0.0.1 "$port" || { echo "::error::nothing listens on port $port"; exit 1; }
+          done
+          echo "servers are up"
+
+      - name: Check fixture fingerprints with ssh-keygen
+        run: |
+          set -euo pipefail
+          F=plugins/transfer/core/Tests/TransferCoreTests/Fixtures.swift
+          for name in seed ed25519 rsa ecdsa; do
+            line=$(sed -nE "s/^    static let ${name}PublicKey = \"(.*)\"$/\1/p" "$F")
+            want=$(sed -nE "s/^    static let ${name}Fingerprint = \"(.*)\"$/\1/p" "$F")
+            echo "$line" > "$RUNNER_TEMP/fixture.pub"
+            got=$(ssh-keygen -lf "$RUNNER_TEMP/fixture.pub" | awk '{print $2}')
+            echo "$name: $got"
+            [ -n "$want" ] && [ "$got" = "$want" ] || { echo "::error::fixture fingerprint mismatch for $name ($got != $want)"; exit 1; }
+          done
+
+      - name: swift test
+        env:
+          CODEVIA_REBEX: "1"
+        run: |
+          set -o pipefail
+          swift test --package-path plugins/transfer/core 2>&1 | tee "$RUNNER_TEMP/swift-test.log"
+
+      - name: Test summary
+        if: always()
+        run: |
+          grep -E "REBEX|sshd host key|Test Case .*(passed|failed|skipped)|Executed" "$RUNNER_TEMP/swift-test.log" || true
+
+      - name: Server logs
+        if: failure()
+        run: |
+          for f in sftp.log ftp.log sshd.log; do echo "== $f"; tail -n 80 "$TRANSFER_WORK/$f" 2>/dev/null || true; done
+
+  # Builds the Capacitor plugin package for iOS on its own (faster feedback than the full app build in ci.yml).
+  ios-plugin-build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: ./scripts/select-xcode.sh
+      - name: Build CodeviaTransfer for iOS
+        working-directory: plugins/transfer
+        run: |
+          set -o pipefail
+          xcodebuild -list
+          xcodebuild -scheme CodeviaTransfer -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -n 80
