@@ -1,4 +1,3 @@
-import Citadel
 import Foundation
 import NIOCore
 import NIOPosix
@@ -69,38 +68,24 @@ final class HostKeyCheck: NIOSSHClientServerAuthenticationDelegate {
     }
 }
 
-/// Pass-through handler placed in front of the SSH handler, only to get hold of the TCP channel so it can
-/// be closed when the handshake fails or times out (Citadel leaves it open in that case).
-final class ChannelCapture: ChannelInboundHandler, @unchecked Sendable {
-    typealias InboundIn = ByteBuffer
-
-    private let lock = NSLock()
-    private var channel: Channel?
-
-    func handlerAdded(context: ChannelHandlerContext) {
-        let channel = context.channel
-        lock.sync { self.channel = channel }
-    }
-
-    func closeChannel() {
-        let channel = lock.sync { self.channel }
-        channel?.close(promise: nil)
-    }
-}
-
-/// An SFTP connection (Citadel's SFTP client over swift-nio-ssh).
+/// An SFTP connection: the plugin's own SFTP version 3 client (SFTPWire.swift, SSHTransport.swift) on
+/// swift-nio-ssh.
 ///
-/// Only swift-nio-ssh's built-in algorithms are enabled (Citadel's `SSHAlgorithms()` default adds none):
-/// curve25519 / ECDH key exchange, AES-GCM, Ed25519 / ECDSA host keys, all implemented by CryptoKit.
+/// Only swift-nio-ssh's built-in algorithms are used: curve25519 / ECDH key exchange, AES-GCM, Ed25519 /
+/// ECDSA host keys, all implemented by CryptoKit. RSA user keys are signed by Security.framework.
 final class SFTPRemoteSession: RemoteSession {
-    private let client: SSHClient
-    private let sftp: SFTPClient
+    /// Data bytes per WRITE request, and how many WRITE requests are kept in flight.
+    static let writeChunkSize = 32 * 1024
+    static let writeWindow = 4
+
+    private let connection: SSHConnection
+    private let sftp: SFTPChannelClient
     private let timeout: TimeInterval
     private let host: String
     private let port: Int
 
-    private init(client: SSHClient, sftp: SFTPClient, timeout: TimeInterval, host: String, port: Int) {
-        self.client = client
+    private init(connection: SSHConnection, sftp: SFTPChannelClient, timeout: TimeInterval, host: String, port: Int) {
+        self.connection = connection
         self.sftp = sftp
         self.timeout = timeout
         self.host = host
@@ -109,29 +94,25 @@ final class SFTPRemoteSession: RemoteSession {
 
     static func probe(host: String, port: Int, timeout: TimeInterval) async throws -> ProbeResult {
         let check = HostKeyCheck(mode: .probe)
-        let capture = ChannelCapture()
+        let box = ChannelBox()
         do {
-            let client = try await Deadline.run(seconds: timeout, message: "\(host) did not respond in time.", onTimeout: { capture.closeChannel() }) {
-                try await SSHClient.connect(
-                    host: host,
-                    port: port,
-                    authenticationMethod: .custom(SingleOfferAuthDelegate(username: "codevia-probe", offer: .none)),
-                    hostKeyValidator: .custom(check),
-                    reconnect: .never,
-                    channelHandlers: [capture],
-                    connectTimeout: .milliseconds(Int64(timeout * 1000))
+            let connection = try await Deadline.run(seconds: timeout, message: "\(host) did not respond in time.", onTimeout: { box.close() }) {
+                try await SSHConnection.connect(
+                    host: host, port: port, connectTimeout: timeout,
+                    userAuthDelegate: SingleOfferAuthDelegate(username: "codevia-probe", offer: .none),
+                    hostKeyDelegate: check, box: box
                 )
             }
             // Not reached in practice: the probe always rejects the host key.
-            try? await client.close()
+            await connection.close()
         } catch {
-            capture.closeChannel()
+            box.close()
             if let seen = check.seen {
                 return ProbeResult(fingerprint: seen.fingerprint, keyType: seen.keyType, trusted: nil)
             }
             throw SSHErrors.map(error, host: host, port: port)
         }
-        capture.closeChannel()
+        box.close()
         if let seen = check.seen {
             return ProbeResult(fingerprint: seen.fingerprint, keyType: seen.keyType, trusted: nil)
         }
@@ -141,38 +122,34 @@ final class SFTPRemoteSession: RemoteSession {
     static func connect(_ options: ConnectOptions) async throws -> SFTPRemoteSession {
         let offer = try SSHUserAuth.offer(for: options.auth)
         let check = HostKeyCheck(mode: .verify(expected: options.hostKeyFingerprint))
-        let capture = ChannelCapture()
+        let box = ChannelBox()
         let host = options.host
         let port = options.port
         let username = options.username
         let timeout = options.timeout
 
-        let client: SSHClient
+        let connection: SSHConnection
         do {
-            client = try await Deadline.run(seconds: timeout + 5, message: "\(host) did not respond in time.", onTimeout: { capture.closeChannel() }) {
-                try await SSHClient.connect(
-                    host: host,
-                    port: port,
-                    authenticationMethod: .custom(SingleOfferAuthDelegate(username: username, offer: offer)),
-                    hostKeyValidator: .custom(check),
-                    reconnect: .never,
-                    channelHandlers: [capture],
-                    connectTimeout: .milliseconds(Int64(timeout * 1000))
+            connection = try await Deadline.run(seconds: timeout + 5, message: "\(host) did not respond in time.", onTimeout: { box.close() }) {
+                try await SSHConnection.connect(
+                    host: host, port: port, connectTimeout: timeout,
+                    userAuthDelegate: SingleOfferAuthDelegate(username: username, offer: offer),
+                    hostKeyDelegate: check, box: box
                 )
             }
         } catch {
-            capture.closeChannel()
+            box.close()
             if let rejection = check.rejection { throw rejection }
             throw SSHErrors.map(error, host: host, port: port)
         }
 
         do {
-            let sftp = try await Deadline.run(seconds: timeout, message: "The server did not start SFTP in time.", onTimeout: { capture.closeChannel() }) {
-                try await client.openSFTP()
+            let sftp = try await Deadline.run(seconds: timeout, message: "The server did not start SFTP in time.", onTimeout: { box.close() }) {
+                try await connection.openSFTP()
             }
-            return SFTPRemoteSession(client: client, sftp: sftp, timeout: timeout, host: host, port: port)
+            return SFTPRemoteSession(connection: connection, sftp: sftp, timeout: timeout, host: host, port: port)
         } catch {
-            try? await client.close()
+            await connection.close()
             let mapped = SSHErrors.map(error, host: host, port: port)
             if mapped.code == .protocolError || mapped.code == .connectFailed {
                 throw TransferError(mapped.code, "Signed in, but the server did not start SFTP. Check that SFTP is enabled for this account.")
@@ -184,13 +161,29 @@ final class SFTPRemoteSession: RemoteSession {
     // MARK: Operations
 
     func list(path: String) async throws -> [RemoteEntry] {
-        let names = try await run { try await self.sftp.listDirectory(atPath: path) }
+        let handle = try Self.expectHandle(try await request(.opendir(path: path)))
         var entries: [RemoteEntry] = []
-        for name in names {
-            for component in name.components where component.filename != "." && component.filename != ".." {
-                entries.append(Self.entry(for: component))
+        do {
+            readLoop: while true {
+                let reply = try await request(.readdir(handle: handle))
+                switch reply {
+                case .name(_, let names):
+                    for name in names where name.filename != "." && name.filename != ".." {
+                        entries.append(Self.entry(for: name))
+                    }
+                case .status(_, let code, _) where code == SFTPStatus.eof:
+                    break readLoop
+                default:
+                    try Self.expectOK(reply)
+                    throw SFTPChannelError.unexpectedReply
+                }
             }
+        } catch {
+            _ = try? await request(.close(handle: handle))
+            throw SSHErrors.map(error, host: host, port: port)
         }
+        // The directory handle is always released.
+        try Self.expectOK(try await request(.close(handle: handle)))
         return entries
     }
 
@@ -204,7 +197,7 @@ final class SFTPRemoteSession: RemoteSession {
                 throw TransferError(.protocolError, "\(prefix) exists but is not a folder.")
             case .missing:
                 do {
-                    try await run { try await self.sftp.createDirectory(atPath: prefix) }
+                    try Self.expectOK(try await request(.mkdir(path: prefix)))
                 } catch {
                     // Some servers answer a generic failure when the folder already exists.
                     if (try? await stat(prefix)) == .directory { continue }
@@ -215,36 +208,42 @@ final class SFTPRemoteSession: RemoteSession {
     }
 
     func upload(path: String, data: Data) async throws {
-        let file = try await run { try await self.sftp.openFile(filePath: path, flags: [.write, .create, .truncate]) }
+        let flags = SFTPOpenFlags.write | SFTPOpenFlags.create | SFTPOpenFlags.truncate
+        let handle = try Self.expectHandle(try await request(.open(path: path, flags: flags)))
         do {
-            // Written in blocks so the timeout applies to each block (inactivity), not to the whole file.
-            let blockSize = 256 * 1024
+            // Several WRITE requests are kept in flight; the timeout applies to each reply (inactivity).
+            var inFlight: [EventLoopFuture<SFTPResponse>] = []
             var offset = 0
             while offset < data.count {
-                let end = min(offset + blockSize, data.count)
-                let block = ByteBuffer(bytes: data[offset ..< end])
-                let position = UInt64(offset)
-                try await run { try await file.write(block, at: position) }
+                let end = min(offset + Self.writeChunkSize, data.count)
+                let chunk = data.subdata(in: offset ..< end)
+                inFlight.append(sftp.send(.write(handle: handle, offset: UInt64(offset), data: chunk)))
                 offset = end
+                if inFlight.count >= Self.writeWindow {
+                    try Self.expectOK(try await wait(inFlight.removeFirst()))
+                }
             }
-            try await run { try await file.close() }
+            for future in inFlight {
+                try Self.expectOK(try await wait(future))
+            }
         } catch {
-            _ = try? await run { try await file.close() }
-            throw error
+            _ = try? await request(.close(handle: handle))
+            throw SSHErrors.map(error, host: host, port: port)
         }
+        try Self.expectOK(try await request(.close(handle: handle)))
     }
 
     func remove(path: String) async throws {
         do {
-            try await run { try await self.sftp.remove(at: path) }
+            try Self.expectOK(try await request(.remove(path: path)))
         } catch let error as TransferError where error.code == .notFound {
             return // already gone
         }
     }
 
     func close() async {
-        _ = try? await Deadline.run(seconds: 5) { try await self.sftp.close() }
-        _ = try? await Deadline.run(seconds: 5) { try await self.client.close() }
+        await sftp.close()
+        await connection.close()
     }
 
     // MARK: Helpers
@@ -254,70 +253,80 @@ final class SFTPRemoteSession: RemoteSession {
     }
 
     private func stat(_ path: String) async throws -> NodeState {
-        do {
-            let attributes = try await run { try await self.sftp.getAttributes(at: path) }
-            guard let permissions = attributes.permissions else { return .directory }
-            return permissions & 0o170000 == 0o040000 ? .directory : .other
-        } catch let error as TransferError where error.code == .notFound {
+        let reply = try await request(.stat(path: path))
+        switch reply {
+        case .attrs(_, let attributes):
+            guard let kind = attributes.kind else { return .directory }
+            return kind == .dir ? .directory : .other
+        case .status(_, let code, _) where code == SFTPStatus.noSuchFile:
             return .missing
+        default:
+            try Self.expectOK(reply)
+            throw SSHErrors.map(SFTPChannelError.unexpectedReply, host: host, port: port)
         }
     }
 
-    /// Runs one SFTP request with the session timeout; on timeout the connection is closed.
-    private func run<T>(_ operation: @escaping @Sendable () async throws -> T) async throws -> T {
-        let client = self.client
+    /// Sends one request and waits for its reply.
+    private func request(_ request: SFTPRequest) async throws -> SFTPResponse {
+        try await wait(sftp.send(request))
+    }
+
+    /// Waits for a reply with the session timeout; on timeout the connection is closed.
+    private func wait(_ future: EventLoopFuture<SFTPResponse>) async throws -> SFTPResponse {
+        let channel = connection.channel
         do {
-            return try await Deadline.run(seconds: timeout, onTimeout: { Task { try? await client.close() } }, operation)
+            return try await Deadline.run(seconds: timeout, onTimeout: { channel.close(promise: nil) }) {
+                try await future.get()
+            }
         } catch {
             throw SSHErrors.map(error, host: host, port: port)
         }
     }
 
-    static func entry(for component: SFTPPathComponent) -> RemoteEntry {
-        let attributes = component.attributes
-        var kind = RemoteEntry.Kind.other
-        if let permissions = attributes.permissions {
-            switch permissions & 0o170000 {
-            case 0o040000: kind = .dir
-            case 0o100000: kind = .file
-            case 0o120000: kind = .link
-            default: kind = .other
-            }
-        } else if let first = component.longname.first {
+    /// Accepts SSH_FX_OK; any other status becomes the matching TransferError.
+    static func expectOK(_ reply: SFTPResponse) throws {
+        guard case .status(_, let code, let message) = reply else {
+            throw TransferError(.protocolError, "The SFTP server sent an unexpected response.")
+        }
+        if code != SFTPStatus.ok { throw SSHErrors.fromStatus(code: code, message: message) }
+    }
+
+    static func expectHandle(_ reply: SFTPResponse) throws -> [UInt8] {
+        if case .handle(_, let handle) = reply { return handle }
+        try expectOK(reply)
+        throw TransferError(.protocolError, "The SFTP server sent an unexpected response.")
+    }
+
+    static func entry(for name: SFTPNameEntry) -> RemoteEntry {
+        let attributes = name.attributes
+        var kind = attributes.kind ?? .other
+        if attributes.kind == nil, let first = name.longname.first {
             kind = first == "d" ? .dir : first == "-" ? .file : first == "l" ? .link : .other
         }
-        let mtime = attributes.accessModificationTime.map { Int64($0.modificationTime.timeIntervalSince1970) }
-        return RemoteEntry(name: component.filename, type: kind, size: attributes.size ?? 0, mtime: mtime)
+        let mtime = attributes.modificationTime.map { Int64($0) }
+        return RemoteEntry(name: name.filename, type: kind, size: attributes.size ?? 0, mtime: mtime)
     }
 }
 
-/// Maps errors of Citadel / swift-nio-ssh / SwiftNIO to TransferError.
+/// Maps errors of the SFTP client, swift-nio-ssh and SwiftNIO to TransferError.
 enum SSHErrors {
     static func map(_ error: Error, host: String, port: Int) -> TransferError {
         if let error = error as? TransferError { return error }
         if error is CancellationError { return TransferError(.cancelled, "The operation was cancelled.") }
-        if let status = error as? SFTPMessage.Status { return fromStatus(status) }
-        if let error = error as? SFTPError {
+        if let error = error as? SFTPChannelError {
             switch error {
-            case .errorStatus(let status):
-                return fromStatus(status)
-            case .connectionClosed:
-                return TransferError(.connectFailed, "The SFTP connection was closed.")
-            case .missingResponse:
-                return TransferError(.timeout, "The SFTP server did not answer.")
-            case .unsupportedVersion:
-                return TransferError(.protocolError, "The server's SFTP version is not supported (version 3 is required).")
-            default:
+            case .subsystemRefused:
+                return TransferError(.protocolError, "The server refused to start SFTP for this account.")
+            case .unsupportedVersion(let version):
+                return TransferError(.protocolError, "The server's SFTP version \(version) is not supported (version 3 is required).")
+            case .closed:
+                return TransferError(.connectFailed, "The connection to \(host) was closed.")
+            case .malformed, .unexpectedReply:
                 return TransferError(.protocolError, "The SFTP server sent an unexpected response.")
             }
         }
-        if let error = error as? SSHClientError {
-            switch error {
-            case .channelCreationFailed:
-                return TransferError(.protocolError, "The server refused to open an SFTP session.")
-            default:
-                return TransferError(.authFailed, "The server rejected the user name or credentials.")
-            }
+        if error is SFTPWireError {
+            return TransferError(.protocolError, "The SFTP server sent an unexpected response.")
         }
         if let error = error as? NIOSSHError {
             if error.type == .keyExchangeNegotiationFailure {
@@ -352,17 +361,17 @@ enum SSHErrors {
         return TransferError(.connectFailed, "The SSH connection to \(host) failed.")
     }
 
-    static func fromStatus(_ status: SFTPMessage.Status) -> TransferError {
-        let text = TransferError.serverText(status.message)
+    static func fromStatus(code: UInt32, message: String) -> TransferError {
+        let text = TransferError.serverText(message)
         let detail = text.isEmpty ? "" : " (\(text))"
-        switch status.errorCode {
-        case .noSuchFile:
+        switch code {
+        case SFTPStatus.noSuchFile:
             return TransferError(.notFound, "No such file or folder\(detail).")
-        case .permissionDenied:
+        case SFTPStatus.permissionDenied:
             return TransferError(.permissionDenied, "Permission denied\(detail).")
-        case .noConnection, .connectionLost:
+        case SFTPStatus.noConnection, SFTPStatus.connectionLost:
             return TransferError(.connectFailed, "The SFTP connection was lost.")
-        case .unsupportedOperation:
+        case SFTPStatus.operationUnsupported:
             return TransferError(.protocolError, "The server does not support this operation.")
         default:
             return TransferError(.protocolError, "The server reported an error\(detail).")

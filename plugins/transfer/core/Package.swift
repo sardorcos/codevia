@@ -4,8 +4,9 @@ import PackageDescription
 // Protocol logic of the CodeviaTransfer plugin (SFTP, FTP, FTPS, HTTPS), without any Capacitor code,
 // so it builds and tests on macOS with `swift test` as well as inside the iOS app.
 //
-// Citadel is pinned to 0.11.1: later releases raise the minimum to iOS 17, and the app supports iOS 16.4.
-// See ../CRYPTO.md for which cryptography these dependencies bring in and which of it is actually used.
+// Dependencies are chosen so that the app contains no cryptography other than Apple's (see ../CRYPTO.md):
+// swift-nio-ssh depends only on swift-crypto's `Crypto` product, which on Apple platforms is CryptoKit.
+// Never add swift-crypto's `_CryptoExtras` / `CryptoExtras` (they link BoringSSL on every platform).
 let package = Package(
     name: "CodeviaTransferCore",
     platforms: [.iOS(.v16), .macOS(.v13)],
@@ -13,16 +14,15 @@ let package = Package(
         .library(name: "TransferCore", targets: ["TransferCore"])
     ],
     dependencies: [
-        .package(url: "https://github.com/orlandos-nl/Citadel.git", exact: "0.11.1"),
-        // The swift-nio-ssh fork Citadel 0.11.1 is built on (adds custom key types to apple/swift-nio-ssh).
-        .package(url: "https://github.com/Joannis/swift-nio-ssh.git", "0.3.4" ..< "0.4.0"),
+        // Fork of apple/swift-nio-ssh that adds custom key types (needed for RSA user keys signed with
+        // Security.framework). Pinned: tested version.
+        .package(url: "https://github.com/Joannis/swift-nio-ssh.git", exact: "0.3.5"),
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.81.0")
     ],
     targets: [
         .target(
             name: "TransferCore",
             dependencies: [
-                .product(name: "Citadel", package: "Citadel"),
                 .product(name: "NIOSSH", package: "swift-nio-ssh"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio")

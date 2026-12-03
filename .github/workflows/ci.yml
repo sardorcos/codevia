@@ -58,13 +58,22 @@ jobs:
           ls "$APP"/public/pyodide/numpy-*.whl "$APP"/public/pyodide/pandas-*.whl "$APP"/public/pyodide/matplotlib-*.whl
           du -sh "$APP/public/pyodide"
           du -sh "$APP"
-      # Evidence for export compliance (plugins/transfer/CRYPTO.md): which crypto code ends up in the binary.
-      - name: Report linked cryptography (informational)
+      # Export compliance (Info.plist: ITSAppUsesNonExemptEncryption = NO; see plugins/transfer/CRYPTO.md):
+      # all cryptography must come from Apple's frameworks. Fails if the app binary contains a bundled crypto
+      # implementation (BoringSSL / swift-crypto extras, OpenSSL, libsodium, CryptoSwift, bcrypt / Blowfish).
+      - name: Check that no bundled cryptography is linked
         run: |
+          set -euo pipefail
           BIN=build/dd/Build/Products/Release-iphoneos/App.app/App
-          echo "BoringSSL (CCryptoBoringSSL_*) defined symbols: $(nm -U "$BIN" | grep -c 'CCryptoBoringSSL_' || true)"
-          nm -U "$BIN" | grep 'CCryptoBoringSSL_' | grep -iE 'aes|chacha|rsa_sign|rsa_verify|bn_mod_exp|sha1' | head -n 20 || true
-          echo "Citadel bcrypt / Blowfish defined symbols: $(nm -U "$BIN" | grep -ciE 'bcrypt|blowfish|blf_' || true)"
-          nm -U "$BIN" | grep -iE 'bcrypt|blowfish|blf_' | head -n 10 || true
-          echo "CryptoKit / Security imports:"
-          otool -L "$BIN" | grep -iE 'CryptoKit|Security|Network' || true
+          test -f "$BIN"
+          nm -U "$BIN" > "$RUNNER_TEMP/symbols.txt"
+          echo "Defined symbols in the app binary: $(wc -l < "$RUNNER_TEMP/symbols.txt")"
+          PATTERN='CCryptoBoringSSL|CryptoBoringWrapper|CryptoExtras|[Bb][Cc]rypt|[Bb]lowfish|blf_|_EVP_|_SSL_CTX_|_OPENSSL_|_AES_(en|de)crypt|_AES_set_|sodium_|_crypto_(box|sign|secretbox|aead)|CryptoSwift'
+          if grep -E "$PATTERN" "$RUNNER_TEMP/symbols.txt" > "$RUNNER_TEMP/bundled-crypto.txt"; then
+            echo "::error::Bundled cryptography found in the app binary ($(wc -l < "$RUNNER_TEMP/bundled-crypto.txt") symbols):"
+            head -n 40 "$RUNNER_TEMP/bundled-crypto.txt"
+            exit 1
+          fi
+          echo "No bundled cryptography symbols (pattern: $PATTERN)."
+          echo "Crypto frameworks linked:"
+          otool -L "$BIN" | grep -E 'CryptoKit|Security.framework|Network.framework|CFNetwork' || true
