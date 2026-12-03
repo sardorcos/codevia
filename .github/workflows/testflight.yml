@@ -1,6 +1,12 @@
 name: TestFlight
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'upload: build and upload to TestFlight · status: App Store versions and review state (read-only) · submit: send the version with the newest build to App Review · replace-submit: withdraw the version waiting for review, then submit'
+        type: choice
+        default: upload
+        options: [upload, status, submit, replace-submit]
   push:
     tags: ['v*']
 
@@ -10,9 +16,11 @@ concurrency:
 
 jobs:
   test:
+    if: github.event_name == 'push' || inputs.task == 'upload'
     uses: ./.github/workflows/ci.yml
 
   upload:
+    if: github.event_name == 'push' || inputs.task == 'upload'
     needs: test
     runs-on: macos-26
     timeout-minutes: 60
@@ -51,8 +59,36 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_PATH: ~/private_keys/AuthKey.p8
           BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.codevia.pocket' }}
-          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+          # UTC timestamp (YYYYMMDDHHMM): always above earlier build numbers of the same version (e.g. 18).
         run: ASC_KEY_PATH="$HOME/private_keys/AuthKey.p8" ./scripts/ios-testflight.sh
       - name: Remove key
         if: always()
         run: rm -f ~/private_keys/AuthKey.p8
+
+  # App Store Connect through the API (tools/asc_submit.py): metadata, screenshots, review notes, newest build.
+  app-store:
+    if: github.event_name == 'workflow_dispatch' && inputs.task != 'upload'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: App Store Connect
+        env:
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_API_PRIVATE_KEY }}
+          REVIEW_FIRST_NAME: ${{ secrets.REVIEW_FIRST_NAME }}
+          REVIEW_LAST_NAME: ${{ secrets.REVIEW_LAST_NAME }}
+          REVIEW_PHONE: ${{ secrets.REVIEW_PHONE }}
+          REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          TASK: ${{ inputs.task }}
+        run: |
+          missing=""
+          for n in APP_STORE_CONNECT_KEY_IDENTIFIER APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_PRIVATE_KEY; do [ -n "${!n}" ] || missing="$missing $n"; done
+          if [ -n "$missing" ]; then echo "::error::Missing repository secrets (ASC_KEY_ID, ASC_ISSUER_ID, ASC_API_PRIVATE_KEY):$missing"; exit 1; fi
+          python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet cryptography
+          case "$TASK" in
+            status) python3 tools/asc_submit.py appstore/metadata.json --status ;;
+            submit) python3 tools/asc_submit.py appstore/metadata.json --submit ;;
+            replace-submit) python3 tools/asc_submit.py appstore/metadata.json --cancel-pending --submit ;;
+          esac

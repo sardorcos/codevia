@@ -391,7 +391,11 @@ def apply_review_detail(asc, version, meta):
         asc.call("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
                                                                "relationships": {"appStoreVersion": rel("appStoreVersions", version["id"])}}})
     log("Review details set")
-    return all(contact.values())
+    if all(contact.values()):
+        return True
+    # No REVIEW_* variables: a contact saved earlier on this version is enough to submit.
+    saved = (current or {}).get("data", {}).get("attributes", {}) if current else {}
+    return all(saved.get(k) for k in contact)
 
 
 def submit(asc, app, version):
