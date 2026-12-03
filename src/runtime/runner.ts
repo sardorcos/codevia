@@ -1,6 +1,6 @@
 import { makeId } from '../core/bytes';
 import type { Files } from '../core/types';
-import type { RunFile, RunRequest, WorkerMessage } from './protocol';
+import type { DownloadMode, PendingDownload, RunFile, RunRequest, WorkerMessage } from './protocol';
 import { getLang, t } from '../i18n';
 
 export type RuntimeKind = 'python' | 'php' | 'javascript';
@@ -14,6 +14,8 @@ export interface RunCallbacks {
   onImage?(mime: string, data: string): void;
   /** Interactive runs: the program needs one more line of input. */
   onNeedInput?(): void;
+  /** Python: the program needs packages that are not in the app; it did not start (ask the user, then replay). */
+  onNeedDownload?(packages: PendingDownload[]): void;
 }
 
 export interface RunOutcome {
@@ -53,7 +55,7 @@ function createWorker(kind: RuntimeKind): Worker {
 /** Options every run and preload carries (interface language, package downloads). */
 export interface RuntimeOptions {
   lang?: 'en' | 'ru';
-  allowNetwork?: boolean;
+  downloads?: DownloadMode;
   messages?: Record<string, string>;
 }
 
@@ -140,6 +142,9 @@ export class Runner {
       case 'need-input':
         cb?.onNeedInput?.();
         break;
+      case 'need-download':
+        cb?.onNeedDownload?.(m.packages);
+        break;
       case 'done': {
         const a = this.active;
         this.active = null;
@@ -171,7 +176,7 @@ export class Runner {
     return this.active !== null;
   }
 
-  run(kind: RuntimeKind, files: Files, entry: string, cb: RunCallbacks, extra: { stdin?: string; query?: string; post?: string; interactive?: boolean } = {}): Promise<RunOutcome> {
+  run(kind: RuntimeKind, files: Files, entry: string, cb: RunCallbacks, extra: { stdin?: string; query?: string; post?: string; interactive?: boolean; approvedDownloads?: string[] } = {}): Promise<RunOutcome> {
     if (this.active) return Promise.reject(new Error(t('Программа уже выполняется')));
     const id = makeId();
     for (const other of [...this.workers.keys()]) if (other !== kind) this.dispose(other);

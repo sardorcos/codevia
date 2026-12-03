@@ -1935,3 +1935,24 @@ mark {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
+
+.pkg-list {
+  margin: 4px 0 10px;
+  padding-left: 20px;
+  font-size: var(--fs-md);
+}
+
+.kbd {
+  display: inline-block;
+  min-width: 28px;
+  padding: 2px 7px;
+  border: 1px solid var(--stroke2);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--panel);
+  font: 600 var(--fs-sm) var(--mono);
+  text-align: center;
+}
+.row-description.wrap {
+  white-space: normal;
+}

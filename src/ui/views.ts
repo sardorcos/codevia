@@ -65,6 +65,7 @@ export function topbar(s: AppState): string {
     settings: t('Настройки'),
     privacy: t('Конфиденциальность'),
     licenses: t('Лицензии'),
+    shortcuts: t('Жесты и клавиши'),
   };
   return `<header class="topbar"><button class="icon-btn" data-action="back" aria-label="${t('Назад')}">${icon('back')}</button>
     <h1 class="topbar-title">${esc(titles[s.route] ?? '')}</h1><div class="top-actions"></div></header>`;
@@ -130,7 +131,7 @@ export function home(s: AppState): string {
       </div>
       <h2 class="section-heading">${t('Недавние')} <span class="muted">${s.projects.length}</span></h2>
       ${
-        s.projects.length > 4
+        s.projects.length
           ? `<div class="search-wrap">${icon('search')}<input class="text-input search-input" id="project-search" type="search" value="${esc(s.projectQuery)}" placeholder="${t('Поиск проектов')}" aria-label="${t('Поиск проектов')}" autocomplete="off"></div>`
           : ''
       }
@@ -532,10 +533,18 @@ export function settingsView(s: AppState, storageKind: string, totalSize: number
     <label class="setting-row switch-row"><span class="row-main"><span class="row-title">${t('Разрешить интернет в предпросмотре')}</span>
       <span class="row-description">${t('Нужно для CDN (Bootstrap, Google Fonts). Страница сможет обращаться к внешним сайтам по HTTPS.')}</span></span>
       <input type="checkbox" class="switch" data-setting="previewNetwork" ${st.previewNetwork ? 'checked' : ''}></label>
-    <h2 class="section-heading">${t('Python')}</h2>
-    <label class="setting-row switch-row"><span class="row-main"><span class="row-title">${t('Загружать пакеты Python')}</span>
-      <span class="row-description">${t('Пакеты, которых нет в приложении, скачиваются при первом import с CDN Pyodide или PyPI и дальше работают офлайн.')}</span></span>
-      <input type="checkbox" class="switch" data-setting="pythonDownloads" ${st.pythonDownloads !== false ? 'checked' : ''}></label>
+    <h2 class="section-heading">${t('Пакеты Python')}</h2>
+    <div class="setting-label" id="py-packages-label">${t('Пакеты, которых нет в приложении')}</div>
+    <div class="segmented" role="group" aria-labelledby="py-packages-label">${(
+      [
+        ['ask', t('Спрашивать')],
+        ['always', t('Всегда')],
+        ['never', t('Никогда')],
+      ] as const
+    )
+      .map(([v, label]) => `<button class="${st.pythonPackages === v ? 'active' : ''}" data-action="py-packages" data-value="${v}" aria-pressed="${st.pythonPackages === v}">${label}</button>`)
+      .join('')}</div>
+    <p class="form-help">${t('Если программа импортирует пакет, которого нет в приложении, его можно загрузить с CDN Pyodide или из PyPI. «Спрашивать»: приложение покажет, что и откуда скачается, и загрузит только после вашего согласия. Пакеты выполняются только внутри песочницы приложения.')}</p>
     <div class="setting-row"><span class="row-main"><span class="row-title">${t('Встроены (работают без интернета)')}</span>
       <span class="row-description">numpy, pandas, matplotlib, scipy, scikit-learn, sympy, pillow, beautifulsoup4, regex, pyyaml, networkx ${t('и их зависимости')}</span></span></div>
     <h2 class="section-heading">${t('Хранение')}</h2>
@@ -544,7 +553,8 @@ export function settingsView(s: AppState, storageKind: string, totalSize: number
     <button class="setting-row link-row" data-action="backup-all" ${s.projects.length ? '' : 'disabled'}><span class="row-main"><span class="row-title">${t('Резервная копия всех проектов')}</span>
       <span class="row-description">${t('Один ZIP. Импортируйте его, чтобы восстановить все проекты')}</span></span>${icon('share', 'sm')}</button>
     <h2 class="section-heading">${t('О приложении')}</h2>
-    ${errorLog().length ? `<button class="setting-row link-row" data-action="error-log"><span class="row-main"><span class="row-title">${t('Журнал ошибок')}</span><span class="row-description">${plural(errorLog().length, ENTRIES)} · ${t('только на устройстве')}</span></span>${icon('chevron', 'sm')}</button>` : ''}
+    <button class="setting-row link-row" data-action="route" data-route="shortcuts"><span class="row-main"><span class="row-title">${t('Жесты и сочетания клавиш')}</span><span class="row-description">${t('Все жесты, кнопки панели клавиш и сочетания для клавиатуры iPad')}</span></span>${icon('chevron', 'sm')}</button>
+    <button class="setting-row link-row" data-action="error-log"><span class="row-main"><span class="row-title">${t('Журнал ошибок')}</span><span class="row-description">${errorLog().length ? plural(errorLog().length, ENTRIES) : t('Ошибок нет')} · ${t('только на устройстве')}</span></span>${icon('chevron', 'sm')}</button>
     <button class="setting-row link-row" data-action="route" data-route="privacy"><span class="row-main"><span class="row-title">${t('Конфиденциальность')}</span><span class="row-description">${t('Приложение не собирает данные')}</span></span>${icon('chevron', 'sm')}</button>
     <button class="setting-row link-row" data-action="route" data-route="licenses"><span class="row-main"><span class="row-title">${t('Лицензии открытого ПО')}</span></span>${icon('chevron', 'sm')}</button>
     <button class="setting-row link-row" data-action="show-onboarding"><span class="row-main"><span class="row-title">${t('Показать приветствие')}</span></span>${icon('chevron', 'sm')}</button>
@@ -587,5 +597,49 @@ export function licensesView(): string {
       .map(([n, l, d]) => `<div class="row" role="listitem"><div class="row-static"><span class="row-main"><span class="row-title">${esc(n)}</span><span class="row-description">${esc(l)} · ${esc(d)}</span></span></div></div>`)
       .join('')}</div>
     <p class="form-help">${t('Полные тексты лицензий входят в состав приложения (файл THIRD_PARTY_LICENSES.txt) и доступны в исходных пакетах.')}</p>
+  </section></main>`;
+}
+
+/** Every gesture, key-bar button and hardware keyboard shortcut — nothing in the app is undocumented. */
+export function shortcutsView(): string {
+  const rows = (items: Array<[string, string]>) =>
+    `<div class="list" role="list">${items
+      .map(([k, d]) => `<div class="row" role="listitem"><div class="row-static"><span class="row-main"><span class="row-title">${k}</span><span class="row-description wrap">${esc(d)}</span></span></div></div>`)
+      .join('')}</div>`;
+  const kbd = (k: string) => `<kbd class="kbd">${esc(k)}</kbd>`;
+  return `<main class="content" id="main"><section class="section narrow">
+    <h2 class="section-heading">${t('Жесты')}</h2>
+    ${rows([
+      [esc(t('Долгое нажатие на слово в коде')), t('Переход к определению функции, класса или переменной (то же, что кнопка ◎ на панели клавиш).')],
+      [esc(t('Долгое нажатие на строку в дереве JSON')), t('Копирует путь к значению, например $.user.name.')],
+      [esc(t('Касание образца цвета в CSS')), t('Открывает палитру и меняет цвет в коде.')],
+      [esc(t('Касание значка ветки в шапке проекта')), t('Открывает GitHub для этого проекта.')],
+    ])}
+    <h2 class="section-heading">${t('Панель клавиш над клавиатурой')}</h2>
+    ${rows([
+      [`${icon('undo', 'sm')} ${icon('redo', 'sm')}`, t('Отменить и повторить.')],
+      [icon('indent', 'sm'), t('Tab: следующее поле сниппета, развернуть Emmet или отступ.')],
+      [icon('zap', 'sm'), t('Развернуть сокращение Emmet (HTML, CSS, PHP), например div.card>h2+p.')],
+      [icon('wand', 'sm'), t('Отформатировать файл (Prettier).')],
+      [icon('alert', 'sm'), t('Перейти к следующей ошибке или предупреждению.')],
+      [icon('target', 'sm'), t('Перейти к определению слова под курсором.')],
+      [icon('list', 'sm'), t('Символы файла: функции, классы, селекторы.')],
+      [icon('comment', 'sm'), t('Закомментировать или раскомментировать строки.')],
+    ])}
+    <h2 class="section-heading">${t('Клавиатура iPad и Mac')}</h2>
+    ${rows([
+      [kbd('⌘S'), t('Сохранить (и отформатировать, если включено в настройках).')],
+      [kbd('⌘↵'), t('Запустить программу или обновить предпросмотр.')],
+      [`${kbd('⌘1')} ${kbd('⌘2')} ${kbd('⌘3')} ${kbd('⌘4')}`, t('Файлы, Код, Просмотр, Запуск.')],
+      [kbd('⌘⇧F'), t('Поиск по всем файлам проекта.')],
+      [kbd('⌘K'), t('Инструменты.')],
+      [kbd('⌘F'), t('Найти и заменить в файле.')],
+      [`${kbd('⌘Z')} ${kbd('⇧⌘Z')}`, t('Отменить и повторить.')],
+      [kbd('⌘/'), t('Закомментировать строки.')],
+      [kbd('⇧⌥F'), t('Отформатировать файл.')],
+      [kbd('F12'), t('Перейти к определению.')],
+      [kbd('F8'), t('Следующая ошибка.')],
+      [kbd('Esc'), t('Закрыть окно или выйти из полноэкранного предпросмотра.')],
+    ])}
   </section></main>`;
 }

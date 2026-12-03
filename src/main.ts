@@ -2,6 +2,7 @@ import { App } from './app';
 import { applyDocumentLang, initI18n, t } from './i18n';
 import './styles/app.css';
 import { applyTheme } from './ui/theme';
+import { TEST_HOOKS, testParam } from './core/test-hooks';
 
 /**
  * iOS Dynamic Type: WKWebView resolves `font: -apple-system-body` to the user's text size (17px by default).
@@ -40,6 +41,7 @@ initI18n()
   root.querySelector('.fatal button')!.addEventListener('click', () => location.reload());
   });
 
-if (import.meta.env.DEV || new URLSearchParams(location.search).has('e2e')) {
+// Test builds only (VITE_TEST_HOOKS=1): the E2E suite and screenshot script inspect the app through this handle.
+if (TEST_HOOKS && testParam('e2e') !== null) {
   (globalThis as unknown as { __codevia: App }).__codevia = app;
 }

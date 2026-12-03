@@ -397,10 +397,8 @@ export class Repository {
   // ---------- settings ----------
 
   async loadSettings(): Promise<Settings & Record<string, unknown>> {
-    const raw = (await this.backend.getSettings().catch(() => ({}))) as Partial<Settings>;
-    // Long lines are wrapped by default on phones, where a line rarely fits the screen.
-    const phone = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600;
-    return { ...DEFAULT_SETTINGS, wrapLines: phone, ...raw };
+    const raw = (await this.backend.getSettings().catch(() => ({}))) as Partial<Settings> & { pythonDownloads?: boolean; migratedTo?: number };
+    return migrateSettings(raw, typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600);
   }
 
   saveSettings(s: Settings & Record<string, unknown>): Promise<void> {
@@ -416,4 +414,20 @@ function sameFile(a: ProjectFile, b: ProjectFile): boolean {
   if (x.byteLength !== y.byteLength) return false;
   for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
   return true;
+}
+
+/**
+ * Settings from storage, upgraded to the current shape:
+ * - 1.3: long lines wrap on phones, also for people who installed an earlier version (once; their later
+ *   choice is kept); Python package downloads become "ask" (the old on/off switch: off stays "never").
+ */
+export function migrateSettings(raw: Partial<Settings> & { pythonDownloads?: boolean; migratedTo?: number }, phone: boolean): Settings & Record<string, unknown> {
+  const { pythonDownloads, ...rest } = raw;
+  const out: Settings & Record<string, unknown> = { ...DEFAULT_SETTINGS, wrapLines: phone, ...rest };
+  if (!rest.pythonPackages) out.pythonPackages = pythonDownloads === false ? 'never' : 'ask';
+  if ((raw.migratedTo ?? 0) < 13) {
+    if (phone) out.wrapLines = true;
+    out.migratedTo = 13;
+  }
+  return out;
 }

@@ -14,6 +14,7 @@ import { buildSymbolIndex, findDefinitions, findReferences, listSymbols, type Sy
 import { getLang, plural, setPreferredLang, t, type Lang } from './i18n';
 import { copyText, haptic, initNativeChrome, isNative, openUrl, pickFiles, shareFile } from './platform/native';
 import { Runner, type RuntimeKind } from './runtime/runner';
+import { NEED_DOWNLOAD_EXIT, type PendingDownload } from './runtime/protocol';
 import { initialState, type AppState, type ConsoleLine, type Route, type View } from './state';
 import { filesSize } from './storage/repository';
 import { migrateLegacy, openStorage } from './storage';
@@ -176,14 +177,14 @@ export class App {
   private applyRuntimeOptions(): void {
     this.runner.options = {
       lang: getLang() === 'ru' ? 'ru' : 'en',
-      allowNetwork: this.s.settings.pythonDownloads !== false,
+      downloads: this.s.settings.pythonPackages,
       // Messages the runtimes print themselves, in the interface language ({placeholders} filled by the worker).
       messages: {
         loading: t('Загрузка Python…'),
         loadingPkg: t('Загрузка {name}…'),
         stdinEnd: t('input(): поле «Ввод» закончилось — добавьте строки перед запуском.') + '\n',
         loadFailed: t('Не удалось загрузить Python: {msg}'),
-        offline: t('Пакет «{name}» не встроен в приложение. Включите «Загружать пакеты Python» в настройках и подключитесь к интернету — он скачается один раз и дальше будет работать офлайн.'),
+        offline: t('Пакет «{name}» не встроен в приложение, а загрузка пакетов выключена. Разрешите её в «Настройки → Пакеты Python».'),
         pkgFailed: t('Не удалось загрузить пакет {name}: {msg}'),
         installing: t('Установка {name} (PyPI)…'),
         promptEnd: t('prompt(): поле «Ввод» закончилось — добавьте строки перед запуском.') + '\n',
@@ -350,6 +351,9 @@ export class App {
       case 'licenses':
         body = V.licensesView();
         break;
+      case 'shortcuts':
+        body = V.shortcutsView();
+        break;
     }
     // The full render shows every line from state: drop lines still queued for the old DOM.
     this.consoleQueue.clear();
@@ -494,7 +498,7 @@ export class App {
   // ------------------------------------------------------------------ navigation
 
   private go(route: Route): void {
-    if (route === 'settings' || route === 'privacy' || route === 'licenses') {
+    if (route === 'settings' || route === 'privacy' || route === 'licenses' || route === 'shortcuts') {
       if (this.s.route === 'home' || this.s.route === 'workspace') this.returnRoute = this.s.route;
     }
     this.s.route = route;
@@ -1577,6 +1581,8 @@ export class App {
     const stdin = ($<HTMLTextAreaElement>('#run-stdin', this.root)?.value ?? this.s.run.stdin) || '';
     this.s.run = { running: true, status: t('Подготовка…'), output: [], exitCode: null, ms: null, stdin, awaitingInput: false };
     let needInput = false;
+    let needDownload: PendingDownload[] = [];
+    let replay = false;
     this.outputChars = 0;
     this.render();
     const push = (level: ConsoleLine['level'], text: string) => {
@@ -1615,14 +1621,24 @@ export class App {
           onNeedInput: () => {
             needInput = true;
           },
+          onNeedDownload: (packages) => {
+            needDownload = packages;
+          },
           onImage: (mime, data) => {
             const line: ConsoleLine = { level: 'stdout', text: '', image: { mime, data } };
             this.s.run.output.push(line);
             this.appendConsoleLine('run-console', line);
           },
         },
-        { stdin, query: this.s.previewQuery, interactive: p.language === 'python' || p.language === 'javascript' },
+        { stdin, query: this.s.previewQuery, interactive: p.language === 'python' || p.language === 'javascript', approvedDownloads: [...this.approvedDownloads] },
       );
+      if (r.exitCode === NEED_DOWNLOAD_EXIT && needDownload.length) {
+        // The program needs packages that are not in the app: nothing is downloaded until the user agrees.
+        replay = await this.askDownloads(needDownload);
+        if (!replay) push('system', t('Запуск отменён: пакеты не загружены.') + '\n');
+        this.s.run.exitCode = null;
+        return;
+      }
       if (needInput && !r.stopped) {
         // Interactive input: the program stopped at input()/prompt(); ask the user, then replay it.
         this.s.run.awaitingInput = true;
@@ -1642,6 +1658,44 @@ export class App {
       // The run screen is a tab on phones and the side pane on iPad/Mac.
       if (this.s.route === 'workspace' && (this.s.view === 'run' || (this.s.wide && this.s.side === 'run'))) this.render();
     }
+    if (replay) await this.run();
+  }
+
+  /** Packages the user agreed to download in this session (Settings → Python packages: Ask). */
+  private approvedDownloads = new Set<string>();
+
+  /** Asks before downloading Python packages that are not built in. True when the run may go on. */
+  private async askDownloads(packages: PendingDownload[]): Promise<boolean> {
+    const pyodide = packages.filter((x) => x.source === 'pyodide');
+    const pypi = packages.filter((x) => x.source === 'pypi');
+    const list = (items: PendingDownload[]) => items.map((x) => `<li class="mono">${esc(x.name)}</li>`).join('');
+    const answer = await openSheet<'once' | 'always'>({
+      title: t('Загрузить пакеты Python?'),
+      body: `<p class="sheet-text">${esc(t('Программе нужны пакеты, которых нет в приложении. Они загрузятся один раз, сохранятся на устройстве и будут выполняться только внутри песочницы Codevia — приложение от этого не меняется.'))}</p>
+        ${pyodide.length ? `<div class="field-label">${esc(t('С CDN проекта Pyodide (cdn.jsdelivr.net)'))}</div><ul class="pkg-list">${list(pyodide)}</ul>` : ''}
+        ${pypi.length ? `<div class="field-label">${esc(t('Из PyPI (pypi.org) — указаны в requirements.txt'))}</div><ul class="pkg-list">${list(pypi)}</ul>` : ''}
+        <div class="stack">
+          <button class="btn primary full" data-answer="once">${esc(t('Загрузить и запустить'))}</button>
+          <button class="btn secondary full" data-answer="always">${esc(t('Загружать без вопросов'))}</button>
+          <button class="btn ghost full" data-sheet-cancel>${esc(t('Отмена'))}</button>
+        </div>
+        <p class="form-help">${esc(t('Изменить можно в «Настройки → Пакеты Python».'))}</p>`,
+      onMount: (root, close) => {
+        root.addEventListener('click', (e) => {
+          const b = (e.target as HTMLElement).closest<HTMLElement>('[data-answer]');
+          if (b) close(b.dataset.answer as 'once' | 'always');
+          else if ((e.target as HTMLElement).closest('[data-sheet-cancel]')) close(undefined);
+        });
+      },
+    });
+    if (!answer) return false;
+    for (const x of packages) this.approvedDownloads.add(x.name);
+    if (answer === 'always') {
+      this.s.settings.pythonPackages = 'always';
+      this.applyRuntimeOptions();
+      await this.saveSettings();
+    }
+    return true;
   }
 
   /** Answer typed in the console: appended to the input lines and the program is replayed from the start. */
@@ -1856,7 +1910,7 @@ export class App {
         return this.goHome();
       case 'back':
         if (this.s.route === 'history' || this.s.route === 'diagnostics') this.go('workspace');
-        else if (this.s.route === 'privacy' || this.s.route === 'licenses') this.go('settings');
+        else if (this.s.route === 'privacy' || this.s.route === 'licenses' || this.s.route === 'shortcuts') this.go('settings');
         else if (this.s.route === 'settings' && this.returnRoute === 'workspace' && p) this.go('workspace');
         else await this.goHome();
         return;
@@ -2045,6 +2099,11 @@ export class App {
         this.s.settings.density = el.dataset.value as 'compact' | 'comfortable';
         this.render();
         return this.saveSettings();
+      case 'py-packages':
+        this.s.settings.pythonPackages = el.dataset.value as 'ask' | 'always' | 'never';
+        this.applyRuntimeOptions();
+        this.render();
+        return this.saveSettings();
       case 'theme':
         this.s.settings.theme = el.dataset.value as 'system' | 'dark' | 'light';
         applyTheme(this.s.settings.theme);
@@ -2127,11 +2186,10 @@ export class App {
       return;
     }
     const setting = (t as HTMLElement).dataset.setting;
-    if (setting === 'wrapLines' || setting === 'previewNetwork' || setting === 'pythonDownloads' || setting === 'formatOnSave') {
+    if (setting === 'wrapLines' || setting === 'previewNetwork' || setting === 'formatOnSave') {
       this.s.settings[setting] = (t as HTMLInputElement).checked;
       if (setting === 'wrapLines') this.editor.setWrap(this.s.settings.wrapLines);
       if (setting === 'previewNetwork') this.previewDirty = true;
-      if (setting === 'pythonDownloads') this.applyRuntimeOptions();
       if (setting === 'formatOnSave') this.editor.setOptions({ formatOnSave: this.s.settings.formatOnSave });
       await this.saveSettings();
     }
@@ -2185,11 +2243,6 @@ export class App {
     } else if (e.key === 'Escape' && sheetOpen()) {
       closeSheet();
     }
-  }
-
-  /** Test hook: exposes state for E2E assertions only. */
-  debugState(): AppState {
-    return this.s;
   }
 
   get native(): boolean {

@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { NEED_INPUT_EXIT, OutputBatcher, type RunRequest, type WorkerMessage } from './protocol';
+import { NEED_DOWNLOAD_EXIT, NEED_INPUT_EXIT, OutputBatcher, type DownloadMode, type PendingDownload, type RunRequest, type WorkerMessage } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -43,7 +43,9 @@ let pyodidePromise: Promise<PyodideLike> | null = null;
 /** Absolute URL of the bundled Pyodide folder, sent by the main thread. */
 let indexURL = '';
 let lang: 'en' | 'ru' = 'en';
-let allowNetwork = true;
+/** Whether the fetch hook may reach the package CDN / PyPI for the current run (decided per run). */
+let allowNetwork = false;
+let downloadMode: DownloadMode = 'ask';
 let cdnBase = '';
 let bundledNames = new Set<string>();
 let lockPackages: Record<string, LockPackage> = {};
@@ -358,22 +360,48 @@ async function loadImports(py: PyodideLike, code: string, localModules: Set<stri
   }
 }
 
-/** requirements.txt: installs extra pure-Python packages from PyPI with micropip (cached afterwards). */
-async function installRequirements(py: PyodideLike, text: string): Promise<void> {
-  const reqs = text
+/** Package lines of requirements.txt (comments and pip options dropped). */
+const requirementLines = (text: string): string[] =>
+  text
     .split('\n')
     .map((l) => l.replace(/#.*/, '').trim())
     .filter((l) => l && !l.startsWith('-'));
+
+/** requirements.txt: installs extra pure-Python packages from PyPI with micropip (cached afterwards). */
+async function installRequirements(py: PyodideLike, reqs: string[]): Promise<void> {
   if (!reqs.length) return;
   await py.loadPackage('micropip');
   post({ type: 'status', text: wmsg('installing', { name: reqs.join(', ') }) });
   await py.runPythonAsync(`import micropip\nawait micropip.install(${JSON.stringify(reqs)})`);
 }
 
+/** Packages the code needs that are neither built in nor already downloaded (with their dependencies). */
+async function pendingDownloads(code: string, localModules: Set<string>, requirements: string[]): Promise<PendingDownload[]> {
+  const byImport = new Map<string, LockPackage>();
+  for (const p of Object.values(lockPackages)) for (const i of p.imports ?? []) byImport.set(i, p);
+  const seen = new Set<string>();
+  const queue = [...importedModules(code)].filter((n) => !localModules.has(n)).map((n) => byImport.get(n)?.name).filter((n): n is string => !!n);
+  while (queue.length) {
+    const name = queue.pop()!;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    for (const d of lockPackages[name]?.depends ?? []) queue.push(d);
+  }
+  const out: PendingDownload[] = [];
+  for (const name of seen) {
+    const p = lockPackages[name];
+    if (!p || bundledNames.has(p.name) || !/^https?:/.test(p.file_name)) continue;
+    if (await cacheGet(p.file_name)) continue;
+    out.push({ name: p.name, source: 'pyodide' });
+  }
+  for (const r of requirements) out.push({ name: r, source: 'pypi' });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 async function run(req: RunRequest): Promise<void> {
   const started = performance.now();
   if (req.lang) lang = req.lang;
-  if (req.allowNetwork !== undefined) allowNetwork = req.allowNetwork;
+  if (req.downloads) downloadMode = req.downloads;
   if (req.messages) overrides = req.messages;
   const py = await load();
   currentId = req.id;
@@ -399,8 +427,20 @@ async function run(req: RunRequest): Promise<void> {
     if (f.path === 'requirements.txt' && f.text) requirements = f.content ?? '';
   }
 
+  // Nothing is downloaded without the user's consent (Settings → Python packages: Ask / Always / Never).
+  const reqLines = requirementLines(requirements);
+  const pending = downloadMode === 'never' ? [] : await pendingDownloads(code, localModules, reqLines);
+  const approved = new Set(req.approvedDownloads ?? []);
+  const missing = downloadMode === 'ask' ? pending.filter((p) => !approved.has(p.name)) : [];
+  if (missing.length) {
+    clearDir(py.FS, WORKDIR);
+    post({ type: 'need-download', id: req.id, packages: missing });
+    post({ type: 'done', id: req.id, exitCode: NEED_DOWNLOAD_EXIT, ms: Math.round(performance.now() - started) });
+    return;
+  }
+  allowNetwork = downloadMode !== 'never';
   try {
-    if (requirements) await installRequirements(py, requirements);
+    if (reqLines.length && downloadMode !== 'never') await installRequirements(py, reqLines);
   } catch (e) {
     err.write(wmsg('pkgFailed', { name: 'requirements.txt', msg: String((e as Error)?.message ?? e).split('\n').slice(-2).join(' ') }) + '\n');
   }
@@ -444,11 +484,11 @@ async function run(req: RunRequest): Promise<void> {
   post({ type: 'done', id: req.id, exitCode, ms: Math.round(performance.now() - started) });
 }
 
-self.onmessage = (ev: MessageEvent<(RunRequest | { type: 'preload'; lang?: 'en' | 'ru'; allowNetwork?: boolean }) & { base?: string }>) => {
+self.onmessage = (ev: MessageEvent<(RunRequest | { type: 'preload'; lang?: 'en' | 'ru'; downloads?: DownloadMode }) & { base?: string }>) => {
   const msg = ev.data;
   if (msg.base) indexURL = msg.base;
   if (msg.lang) lang = msg.lang;
-  if (msg.allowNetwork !== undefined) allowNetwork = msg.allowNetwork;
+  if ((msg as { downloads?: DownloadMode }).downloads) downloadMode = (msg as { downloads: DownloadMode }).downloads;
   if ((msg as { messages?: Record<string, string> }).messages) overrides = (msg as { messages: Record<string, string> }).messages;
   if (msg.type === 'preload') {
     load().catch((e) => post({ type: 'fatal', message: wmsg('loadFailed', { msg: (e as Error).message }) }));

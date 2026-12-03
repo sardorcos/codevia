@@ -1,7 +1,7 @@
 import type { Issue } from './core/diagnostics';
 import { DEFAULT_SETTINGS, type Project, type ProjectMeta, type Settings, type SnapshotMeta } from './core/types';
 
-export type Route = 'welcome' | 'home' | 'workspace' | 'history' | 'diagnostics' | 'settings' | 'privacy' | 'licenses';
+export type Route = 'welcome' | 'home' | 'workspace' | 'history' | 'diagnostics' | 'settings' | 'privacy' | 'licenses' | 'shortcuts';
 export type View = 'files' | 'code' | 'preview' | 'run';
 export type SaveState = 'saved' | 'saving' | 'error';
 

@@ -18,7 +18,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - run: npm run build:test  # with E2E test hooks; the App Store build below has none
       - run: npx playwright install --with-deps chromium webkit
       - run: npx playwright test --trace off
         env:
@@ -40,6 +40,7 @@ jobs:
       - run: npm run build
         env:
           CODEVIA_PY_STRICT: '1'
+      - run: node scripts/check-release-build.mjs
       - run: npx cap sync ios
       - name: Build iOS app (unsigned, Release)
         run: |

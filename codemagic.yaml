@@ -48,6 +48,7 @@ workflows:
         script: |
           # Release builds must contain the bundled Python packages (numpy, pandas, matplotlib…).
           CODEVIA_PY_STRICT=1 npm run build
+          node scripts/check-release-build.mjs
           du -sh public/pyodide
           npx cap sync ios
       - name: Set build number

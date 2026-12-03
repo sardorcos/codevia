@@ -11,6 +11,7 @@
     "lint": "eslint src tests",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
+    "build:test": "VITE_TEST_HOOKS=1 npm run build",
     "ios:sync": "npm run build && cap sync ios"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import { testParam } from '../core/test-hooks';
 import { Capacitor } from '@capacitor/core';
 import { textFile, binaryFile, type Files, type Language } from '../core/types';
 import type { Backend } from './backend';
@@ -14,7 +15,7 @@ export interface StorageInit {
 }
 
 function chooseBackend(): Backend {
-  const forced = new URLSearchParams(globalThis.location?.search ?? '').get('store');
+  const forced = testParam('store');
   if (forced === 'memory') return new MemoryBackend();
   if (forced === 'fs' || Capacitor.isNativePlatform()) return new FsBackend();
   return new IdbBackend();

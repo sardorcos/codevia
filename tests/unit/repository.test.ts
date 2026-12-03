@@ -146,3 +146,22 @@ describe('IndexedDB failure handling', () => {
     await expect(repo.createProject('Q', 'web', { 'a.txt': textFile('x') })).rejects.toMatchObject({ quota: true });
   });
 });
+
+describe('settings migration (1.3)', () => {
+  it('wraps long lines on phones once for people updating from an earlier version, keeping later choices', async () => {
+    const { migrateSettings } = await import('../../src/storage/repository');
+    const old = migrateSettings({ wrapLines: false, pythonDownloads: true }, true);
+    expect(old.wrapLines).toBe(true);
+    expect(old.pythonPackages).toBe('ask');
+    expect(old.migratedTo).toBe(13);
+    expect(migrateSettings({ wrapLines: false, migratedTo: 13 }, true).wrapLines).toBe(false);
+    expect(migrateSettings({ wrapLines: false }, false).wrapLines).toBe(false);
+  });
+
+  it('keeps package downloads off for people who had turned them off', async () => {
+    const { migrateSettings } = await import('../../src/storage/repository');
+    expect(migrateSettings({ pythonDownloads: false }, false).pythonPackages).toBe('never');
+    expect(migrateSettings({ pythonPackages: 'always' }, false).pythonPackages).toBe('always');
+    expect('pythonDownloads' in migrateSettings({ pythonDownloads: true }, false)).toBe(false);
+  });
+});

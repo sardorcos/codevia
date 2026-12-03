@@ -19,8 +19,11 @@ export interface RunRequest {
   base?: string;
   /** Interface language for messages produced by the runtime itself. */
   lang?: 'en' | 'ru';
-  /** Python: allow downloading packages that are not bundled (Pyodide CDN, PyPI via micropip). */
-  allowNetwork?: boolean;
+  /** Python packages that are not built in (Pyodide CDN, PyPI via micropip): download only after the user
+   *  agrees (`ask`, the default), always, or never. */
+  downloads?: DownloadMode;
+  /** `ask` mode: packages the user already agreed to download in this session. */
+  approvedDownloads?: string[];
   /** Runtime messages already translated by the app (any interface language); keys as in the workers' MSG tables. */
   messages?: Record<string, string>;
   /** Interactive input: when input()/prompt() runs out of lines, stop and ask the app for the next line. */
@@ -37,6 +40,9 @@ export type WorkerMessage =
   | { type: 'image'; id: string; mime: string; data: string }
   /** The program asked for input beyond the given lines (interactive runs). It has stopped; the app replays it with one more line. */
   | { type: 'need-input'; id: string }
+  /** The program imports packages that must be downloaded; it has not started. The app asks the user and
+   *  replays the run with `approvedDownloads`. */
+  | { type: 'need-download'; id: string; packages: PendingDownload[] }
   | { type: 'done'; id: string; exitCode: number; ms: number }
   | { type: 'fatal'; id?: string; message: string };
 
@@ -47,6 +53,16 @@ export type WorkerMessage =
  */
 /** Exit code of a run that stopped to ask for more input (interactive mode). */
 export const NEED_INPUT_EXIT = 199;
+/** Exit code of a run that did not start because packages need the user's permission to download. */
+export const NEED_DOWNLOAD_EXIT = 198;
+
+export type DownloadMode = 'ask' | 'always' | 'never';
+
+/** A package the program needs that is not in the app: from the Pyodide CDN or from PyPI (requirements.txt). */
+export interface PendingDownload {
+  name: string;
+  source: 'pyodide' | 'pypi';
+}
 
 export class OutputBatcher {
   private buf = '';

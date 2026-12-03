@@ -70,8 +70,8 @@ export interface Settings {
   editorFont: number;
   wrapLines: boolean;
   previewNetwork: boolean;
-  /** Python: download packages that are not built in (Pyodide CDN, PyPI) on first import. */
-  pythonDownloads: boolean;
+  /** Python packages that are not built in (Pyodide CDN, PyPI): ask before downloading (default), always, never. */
+  pythonPackages: 'ask' | 'always' | 'never';
   /** Format the file with Prettier on ⌘S / Save. */
   formatOnSave: boolean;
   onboardingDone: boolean;
@@ -83,7 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   editorFont: 14,
   wrapLines: false,
   previewNetwork: false,
-  pythonDownloads: true,
+  pythonPackages: 'ask',
   formatOnSave: false,
   onboardingDone: false,
 };

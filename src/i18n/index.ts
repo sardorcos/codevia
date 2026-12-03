@@ -1,3 +1,4 @@
+import { testParam } from '../core/test-hooks';
 import { en as enCore } from './en';
 
 /**
@@ -51,14 +52,10 @@ export function matchLang(tag: string): Lang | null {
 
 const asLang = (v: unknown): Lang | null => (typeof v === 'string' ? (SUPPORTED_LANGS as readonly string[]).includes(v) ? (v as Lang) : null : null);
 
-/** `?lang=…`, then the language chosen in Settings, then the system languages in order. */
+/** The language chosen in Settings, then the system languages in order (`?lang=…` first in test builds). */
 export function detectLang(): Lang {
-  try {
-    const q = asLang(new URLSearchParams(globalThis.location?.search ?? '').get('lang'));
-    if (q) return q;
-  } catch {
-    /* no location */
-  }
+  const q = asLang(testParam('lang'));
+  if (q) return q;
   try {
     const stored = asLang(globalThis.localStorage?.getItem(STORAGE_KEY));
     if (stored) return stored;
