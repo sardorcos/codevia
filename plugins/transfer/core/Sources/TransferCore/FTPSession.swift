@@ -340,7 +340,8 @@ final class FTPRemoteSession: RemoteSession {
             dataError = error
         }
         // Close our side right away: some servers (test.rebex.net) wait for it before sending 226.
-        finishDataConnection(stream)
+        // closeWrite() has no effect once the read side has ended, so the task is cancelled (an orderly close).
+        stream.cancel()
         let done = try await control.readReply()
         guard done.isSuccess else {
             if protectData, let dataError, mapError(dataError).code == .tlsFailed || Self.mentionsTLS(done) {
@@ -363,6 +364,11 @@ final class FTPRemoteSession: RemoteSession {
             throw replyError(start, action: "upload \(path)")
         }
         do {
+            if data.isEmpty && protectData {
+                // Nothing to send, but the server still expects a TLS handshake on the data connection before
+                // the close. An empty write completes only once the secure connection is established.
+                try await stream.write(Data(), timeout: timeout)
+            }
             let blockSize = 64 * 1024
             var offset = 0
             while offset < data.count {
