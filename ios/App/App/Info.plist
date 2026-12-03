@@ -64,6 +64,8 @@
 	<string>Codevia uses the camera only when you choose to take a photo to add to a project or to pick colours from it.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Codevia opens your photo library only when you choose an image to add to a project or to pick colours from it.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Codevia connects to servers you add (for example on your local network) to upload your project files when you tap Publish.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

@@ -58,3 +58,13 @@ jobs:
           ls "$APP"/public/pyodide/numpy-*.whl "$APP"/public/pyodide/pandas-*.whl "$APP"/public/pyodide/matplotlib-*.whl
           du -sh "$APP/public/pyodide"
           du -sh "$APP"
+      # Evidence for export compliance (plugins/transfer/CRYPTO.md): which crypto code ends up in the binary.
+      - name: Report linked cryptography (informational)
+        run: |
+          BIN=build/dd/Build/Products/Release-iphoneos/App.app/App
+          echo "BoringSSL (CCryptoBoringSSL_*) defined symbols: $(nm -U "$BIN" | grep -c 'CCryptoBoringSSL_' || true)"
+          nm -U "$BIN" | grep 'CCryptoBoringSSL_' | grep -iE 'aes|chacha|rsa_sign|rsa_verify|bn_mod_exp|sha1' | head -n 20 || true
+          echo "Citadel bcrypt / Blowfish defined symbols: $(nm -U "$BIN" | grep -ciE 'bcrypt|blowfish|blf_' || true)"
+          nm -U "$BIN" | grep -iE 'bcrypt|blowfish|blf_' | head -n 10 || true
+          echo "CryptoKit / Security imports:"
+          otool -L "$BIN" | grep -iE 'CryptoKit|Security|Network' || true
