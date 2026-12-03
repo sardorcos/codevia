@@ -401,6 +401,8 @@ def apply_review_detail(asc, version, meta):
         ("contactFirstName", "REVIEW_FIRST_NAME"), ("contactLastName", "REVIEW_LAST_NAME"),
         ("contactPhone", "REVIEW_PHONE"), ("contactEmail", "REVIEW_EMAIL"))}
     notes, missing = fill_review_secrets(meta["reviewNotes"])
+    if len(notes) > 4000:
+        raise SystemExit(f"Review notes are {len(notes)} characters; App Store Connect accepts at most 4000")
     attrs = {"demoAccountRequired": False, "notes": notes}
     demo_user = os.environ.get("REVIEW_GITHUB_USER", "").strip()
     demo_token = os.environ.get("REVIEW_GITHUB_TOKEN", "").strip()
