@@ -46,6 +46,15 @@ export interface PullRequestInfo {
   draft?: boolean;
 }
 
+export interface IssueInfo {
+  number: number;
+  title: string;
+  html_url: string;
+  state: 'open' | 'closed';
+  comments: number;
+  updated_at: string;
+}
+
 export interface BranchHead {
   name: string;
   commitSha: string;
@@ -272,6 +281,35 @@ export class GitHubClient {
   async createPullRequest(owner: string, repo: string, pr: { title: string; head: string; base: string; body?: string; draft?: boolean }): Promise<PullRequestInfo> {
     const { data } = await this.call<PullRequestInfo>(`/repos/${seg(owner)}/${seg(repo)}/pulls`, { method: 'POST', json: pr });
     return data;
+  }
+
+  // --- Issues (tasks for coding agents) ---
+
+  async createIssue(owner: string, repo: string, issue: { title: string; body: string }): Promise<IssueInfo> {
+    const { data } = await this.call<IssueInfo>(`/repos/${seg(owner)}/${seg(repo)}/issues`, { method: 'POST', json: issue });
+    return data;
+  }
+
+  async commentIssue(owner: string, repo: string, issue: number, body: string): Promise<void> {
+    await this.call(`/repos/${seg(owner)}/${seg(repo)}/issues/${issue}/comments`, { method: 'POST', json: { body } });
+  }
+
+  async getIssue(owner: string, repo: string, issue: number): Promise<IssueInfo> {
+    return (await this.call<IssueInfo>(`/repos/${seg(owner)}/${seg(repo)}/issues/${issue}`)).data;
+  }
+
+  /** Pull requests that mention the issue (an agent's PR says "Fixes #N" or links it). */
+  async linkedPullRequests(owner: string, repo: string, issue: number): Promise<Array<{ number: number; title: string; html_url: string; state: string; merged: boolean }>> {
+    const { data } = await this.call<Array<{ event: string; source?: { issue?: { number: number; title: string; html_url: string; state: string; pull_request?: { merged_at?: string | null } } } }>>(
+      `/repos/${seg(owner)}/${seg(repo)}/issues/${issue}/timeline`,
+      { query: { per_page: 100 } },
+    );
+    const out = new Map<number, { number: number; title: string; html_url: string; state: string; merged: boolean }>();
+    for (const e of data) {
+      const i = e.event === 'cross-referenced' ? e.source?.issue : undefined;
+      if (i?.pull_request) out.set(i.number, { number: i.number, title: i.title, html_url: i.html_url, state: i.state, merged: !!i.pull_request.merged_at });
+    }
+    return [...out.values()];
   }
 
   // --- Pages ---

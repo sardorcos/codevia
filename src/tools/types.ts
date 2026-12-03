@@ -17,7 +17,7 @@ export interface ToolContext {
   /** Replaces all files of the open project (one automatic version first, labelled `label`). */
   replaceAllFiles(files: Files, label: string): Promise<void>;
   /** Updates metadata of the open project (e.g. its GitHub link) and saves it. */
-  updateMeta(patch: Partial<Pick<ProjectMeta, 'github' | 'entry' | 'name' | 'language'>>): Promise<void>;
+  updateMeta(patch: Partial<Pick<ProjectMeta, 'github' | 'entry' | 'name' | 'language' | 'publish' | 'agentTasks'>>): Promise<void>;
   /** Creates a project and opens it. */
   createProject(name: string, language: Language, files: Files, meta?: Partial<Pick<ProjectMeta, 'github' | 'entry'>>): Promise<void>;
   /** Opens a file of the open project in the editor (optionally at a 1-based line) and closes the tool. */

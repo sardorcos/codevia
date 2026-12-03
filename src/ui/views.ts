@@ -97,6 +97,17 @@ export function storageBanner(s: AppState): string {
   return '';
 }
 
+/** A first-run hint, shown until the user closes it (Settings → Gestures & shortcuts has everything). */
+function tipCard(s: AppState, id: string, title: string, lines: string[]): string {
+  if (s.settings.tipsSeen?.includes(id)) return '';
+  return `<aside class="tip-card" aria-label="${esc(title)}">
+    <div class="tip-head">${icon('info', 'sm')}<strong>${esc(title)}</strong></div>
+    <ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>
+    <div class="btn-row"><button class="btn primary tiny" data-action="dismiss-tip" data-tip="${id}">${t('Понятно')}</button>
+    <button class="btn ghost tiny" data-action="route" data-route="shortcuts">${t('Все жесты и клавиши')}</button></div>
+  </aside>`;
+}
+
 // ---------------- welcome ----------------
 
 export function welcome(): string {
@@ -129,6 +140,15 @@ export function home(s: AppState): string {
         <button class="btn primary" data-action="new-project">${icon('plus', 'sm')} ${t('Новый')}</button>
         <button class="btn secondary" data-action="import-project">${icon('upload', 'sm')} ${t('Импорт')}</button>
       </div>
+      ${
+        s.projects.length
+          ? tipCard(s, 'home', t('С чего начать'), [
+              t('Откройте пример — код, предпросмотр и запуск будут на вкладках внизу (на iPad — рядом).'),
+              `${icon('tools', 'xs')} ${t('«Инструменты»: уроки, публикация на сервер, GitHub, HTTP-клиент, JSON, цвета, библиотеки.')}`,
+              `${icon('settings', 'xs')} ${t('«Настройки»: тема, язык, пакеты Python, жесты и сочетания клавиш.')}`,
+            ])
+          : ''
+      }
       <h2 class="section-heading">${t('Недавние')} <span class="muted">${s.projects.length}</span></h2>
       ${
         s.projects.length
@@ -299,6 +319,11 @@ export function codeView(s: AppState, p: Project): string {
   const cmd = (action: string, ic: string, label: string, extra = '') =>
     `<button class="key-btn key-cmd" data-action="${action}" aria-label="${label}" title="${label}" ${extra}>${icon(ic, 'sm')}</button>`;
   return `<div class="pane editor-pane">
+    ${tipCard(s, 'editor', t('Подсказки редактора'), [
+      t('Панель над клавиатурой: отмена, Tab, Emmet, форматирование, следующая ошибка, переход к определению, символы файла, комментарий.'),
+      t('Долгое нажатие на слово — переход к его определению.'),
+      t('Наберите div.card>h2+p и нажмите Tab или ⚡ — получится разметка.'),
+    ])}
     <div class="editor-bar">
       <div class="file-tabs" role="group" aria-label="${t('Открытые файлы')}">${tabs}</div>
       <div class="editor-actions">

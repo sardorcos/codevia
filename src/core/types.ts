@@ -19,7 +19,20 @@ export interface ProjectMeta {
   entry?: string;
   /** Link to a GitHub repository, set by clone / first push (see docs/GITHUB.md). */
   github?: GitHubLink;
+  /** Places this project is published to (no secrets: those are in the Keychain). */
+  publish?: import('../publish/types').PublishProfile[];
+  /** Tasks handed to a coding agent through GitHub issues. */
+  agentTasks?: AgentTask[];
   schema: 2;
+}
+
+/** A task given to Claude Code or Codex through a GitHub issue (see src/tools/github/agent.ts). */
+export interface AgentTask {
+  issue: number;
+  title: string;
+  agent: 'claude' | 'codex';
+  createdAt: string;
+  url: string;
 }
 
 /** Sync state of a project linked to a GitHub repository. Paths are project-relative. */
@@ -75,6 +88,8 @@ export interface Settings {
   /** Format the file with Prettier on ⌘S / Save. */
   formatOnSave: boolean;
   onboardingDone: boolean;
+  /** First-run hints the user has closed ('home', 'editor'). */
+  tipsSeen?: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {

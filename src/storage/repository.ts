@@ -236,7 +236,7 @@ export class Repository {
   }
 
   /** Saves changed metadata fields of the project (e.g. its GitHub link). */
-  updateMeta(project: Project, patch: Partial<Pick<ProjectMeta, 'github' | 'entry' | 'language'>>): Promise<void> {
+  updateMeta(project: Project, patch: Partial<Pick<ProjectMeta, 'github' | 'entry' | 'language' | 'publish' | 'agentTasks'>>): Promise<void> {
     Object.assign(project, patch);
     return this.exclusive(() => this.guard(this.backend.putMeta(metaOf(project))));
   }

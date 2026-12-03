@@ -23,11 +23,12 @@ import { $, esc, fmtDateTime, icon, toast } from './ui/dom';
 import { errorReport, installGlobalErrorHandlers, recordError } from './ui/errors';
 import { closeSheet, confirmSheet, menuSheet, openSheet, promptSheet, sheetOpen } from './ui/sheet';
 import * as V from './ui/views';
-import { applyTheme } from './ui/theme';
+import { applyTheme, currentAppearance } from './ui/theme';
 import { closeTool, onToolOpen, openTool, pickTool, registeredTools, registerTools, setToolPeek } from './ui/tool-host';
 import { githubTools } from './tools/github';
 import { TOOLS } from './tools';
 import { learnTool } from './tools/learn';
+import { publishTool } from './tools/publish';
 import { createInspectorTool, type InspectorBridge, type InspectorRequest, type PreviewMessage } from './tools/inspector';
 import type { ToolContext } from './tools/types';
 
@@ -36,13 +37,15 @@ const MAX_OUTPUT_CHARS = 400_000;
 const AUTO_SNAPSHOT_AFTER_MS = 12 * 60 * 60 * 1000;
 const BACKUP_LIMIT_BYTES = 150 * 1024 * 1024;
 const PHP_PREVIEW_TIMEOUT_MS = 15_000;
-/** Reading style for Markdown files in the preview (light and dark). */
-const MARKDOWN_PAGE_CSS = `:root{color-scheme:light dark}body{margin:0;padding:24px 20px 48px;font:16px/1.6 -apple-system,system-ui,sans-serif;color:#1f2328;background:#fff}
+/** Reading style for Markdown files in the preview; follows the app's theme (Settings → Appearance). */
+const markdownPageCss = (dark: boolean): string => (dark ? MARKDOWN_PAGE_CSS_BASE + MARKDOWN_PAGE_CSS_DARK : MARKDOWN_PAGE_CSS_BASE);
+const MARKDOWN_PAGE_CSS_BASE = `:root{color-scheme:light}body{margin:0;padding:24px 20px 48px;font:16px/1.6 -apple-system,system-ui,sans-serif;color:#1f2328;background:#fff}
 .markdown-body{max-width:760px;margin:0 auto}h1,h2{border-bottom:1px solid #d8dee4;padding-bottom:.3em}a{color:#0969da}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em}code{background:rgba(175,184,193,.2);padding:.15em .35em;border-radius:6px}
 pre{background:#f6f8fa;padding:14px;border-radius:8px;overflow:auto}pre code{background:none;padding:0}img{max-width:100%}
 table{border-collapse:collapse;display:block;overflow:auto}th,td{border:1px solid #d0d7de;padding:6px 12px}blockquote{margin:0;padding:0 1em;color:#59636e;border-left:.25em solid #d0d7de}
-@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}h1,h2{border-color:#30363d}a{color:#4493f8}pre{background:#161b22}th,td{border-color:#30363d}blockquote{color:#9198a1;border-color:#30363d}}`;
+`;
+const MARKDOWN_PAGE_CSS_DARK = `:root{color-scheme:dark}body{color:#e6edf3;background:#0d1117}h1,h2{border-color:#30363d}a{color:#4493f8}pre{background:#161b22}th,td{border-color:#30363d}blockquote{color:#9198a1;border-color:#30363d}`;
 
 const NEW_FILE_CONTENT: Record<string, (name: string) => string> = {
   html: (n) => `<!doctype html>\n<html lang="${getLang()}">\n<head>\n  <meta charset="utf-8" />\n  <meta name="viewport" content="width=device-width, initial-scale=1" />\n  <title>${n}</title>\n</head>\n<body>\n\n</body>\n</html>\n`,
@@ -108,7 +111,7 @@ export class App {
       },
     });
     this.runner = new Runner(new URL('pyodide/', document.baseURI).href);
-    registerTools([learnTool, ...TOOLS.slice(0, 3), createInspectorTool(this.inspectorBridge), ...TOOLS.slice(3), ...githubTools]);
+    registerTools([learnTool, ...TOOLS.slice(0, 3), createInspectorTool(this.inspectorBridge), publishTool, ...TOOLS.slice(3), ...githubTools]);
     onToolOpen((id) => {
       // The inspector works on the live preview: make sure it is on screen behind/beside the panel.
       if (id !== 'inspector' || !this.s.project) return;
@@ -497,8 +500,12 @@ export class App {
 
   // ------------------------------------------------------------------ navigation
 
+  /** Where Back from the Gestures & shortcuts screen goes (opened from Settings, Home or the editor hint). */
+  private shortcutsReturn: Route = 'settings';
+
   private go(route: Route): void {
-    if (route === 'settings' || route === 'privacy' || route === 'licenses' || route === 'shortcuts') {
+    if (route === 'shortcuts' && this.s.route !== 'shortcuts') this.shortcutsReturn = this.s.route;
+    if (route === 'settings' || route === 'privacy' || route === 'licenses') {
       if (this.s.route === 'home' || this.s.route === 'workspace') this.returnRoute = this.s.route;
     }
     this.s.route = route;
@@ -1389,7 +1396,7 @@ export class App {
       const f = p.files[page];
       const { renderMarkdown, projectImageUrl } = await import('./tools/markdown/preview-entry');
       const body = renderMarkdown(f?.text ? f.content : '', { resolveImage: (src) => projectImageUrl(p.files, page, src) });
-      source = `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${MARKDOWN_PAGE_CSS}</style></head><body><article class="markdown-body">${body}</article></body></html>`;
+      source = `<!doctype html><html lang="${getLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${markdownPageCss(currentAppearance() === 'dark')}</style></head><body><article class="markdown-body">${body}</article></body></html>`;
     } else {
       const f = p.files[page];
       source = f?.text ? f.content : '';
@@ -1910,7 +1917,8 @@ export class App {
         return this.goHome();
       case 'back':
         if (this.s.route === 'history' || this.s.route === 'diagnostics') this.go('workspace');
-        else if (this.s.route === 'privacy' || this.s.route === 'licenses' || this.s.route === 'shortcuts') this.go('settings');
+        else if (this.s.route === 'shortcuts') this.go(this.shortcutsReturn === 'workspace' && !p ? 'home' : this.shortcutsReturn);
+        else if (this.s.route === 'privacy' || this.s.route === 'licenses') this.go('settings');
         else if (this.s.route === 'settings' && this.returnRoute === 'workspace' && p) this.go('workspace');
         else await this.goHome();
         return;
@@ -2099,6 +2107,13 @@ export class App {
         this.s.settings.density = el.dataset.value as 'compact' | 'comfortable';
         this.render();
         return this.saveSettings();
+      case 'dismiss-tip': {
+        const id = el.dataset.tip ?? '';
+        this.s.settings.tipsSeen = [...new Set([...(this.s.settings.tipsSeen ?? []), id])];
+        el.closest('.tip-card')?.remove();
+        if (id === 'editor') requestAnimationFrame(() => this.editor.view.requestMeasure());
+        return this.saveSettings();
+      }
       case 'py-packages':
         this.s.settings.pythonPackages = el.dataset.value as 'ask' | 'always' | 'never';
         this.applyRuntimeOptions();
@@ -2107,6 +2122,7 @@ export class App {
       case 'theme':
         this.s.settings.theme = el.dataset.value as 'system' | 'dark' | 'light';
         applyTheme(this.s.settings.theme);
+        this.previewDirty = true;
         this.render();
         return this.saveSettings();
       case 'font': {

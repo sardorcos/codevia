@@ -2,6 +2,7 @@
  * Small DOM helpers shared by the GitHub panels: a lifetime that cancels everything on unmount,
  * an in-panel navigation stack, a progress card with Cancel, and error cards.
  */
+import { GitHubError } from '../../github/errors';
 import { locale, t } from '../../i18n';
 import { esc, icon } from '../../ui/dom';
 import { errorText, isAbortError, needsSignIn } from './messages';
@@ -191,15 +192,19 @@ export class Task {
 }
 
 /** Renders an error card; returns the element. Actions get a Retry / Connect again button. */
-export function renderError(host: HTMLElement, e: unknown, actions: { retry?: () => void; signIn?: () => void; extra?: string } = {}): void {
+export function renderError(host: HTMLElement, e: unknown, actions: { retry?: () => void; signIn?: () => void; extra?: string; manageAccess?: () => void } = {}): void {
   const abort = isAbortError(e);
+  // Signed in through the GitHub App: "forbidden"/"not found" usually means the app is not installed on this repository.
+  const access = !!actions.manageAccess && e instanceof GitHubError && (e.key === 'forbidden' || e.code === 'not_found');
   host.innerHTML = `<div class="gh-callout ${abort ? '' : 'danger'}" role="alert">
     ${icon(abort ? 'info' : 'info', 'sm')}<div class="grow"><div>${esc(errorText(e))}</div>${actions.extra ? `<div class="subtxt">${actions.extra}</div>` : ''}
     <div class="btn-row gh-callout-actions">
       ${actions.signIn && needsSignIn(e) ? `<button class="btn primary tiny" data-signin>${esc(t('Подключить снова'))}</button>` : ''}
+      ${access ? `<button class="btn primary tiny" data-access>${esc(t('Выбрать репозитории'))}</button>` : ''}
       ${actions.retry ? `<button class="btn secondary tiny" data-retry>${esc(t('Повторить'))}</button>` : ''}
-    </div></div></div>`;
+    </div>${access ? `<div class="subtxt">${esc(t('Codevia видит только репозитории, к которым вы дали доступ при установке приложения на GitHub. Добавьте этот репозиторий (или выберите «All repositories»), затем нажмите «Повторить».'))}</div>` : ''}</div></div>`;
   host.querySelector('[data-retry]')?.addEventListener('click', () => actions.retry?.());
+  host.querySelector('[data-access]')?.addEventListener('click', () => actions.manageAccess?.());
   host.querySelector('[data-signin]')?.addEventListener('click', () => actions.signIn?.());
 }
 

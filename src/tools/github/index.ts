@@ -9,12 +9,14 @@ import type { Tool, ToolContext } from '../types';
 import { mountAccountTool } from './account';
 import { mountCloneTool } from './clone';
 import { mountSyncTool } from './sync-panel';
+import { mountAgentTool } from './agent';
 
 export { githubBadge, quickStatus, type QuickStatus } from './model';
 
 /** The sections, also usable on their own (tests mount them directly). */
 export const githubPanels: Tool[] = [
   { id: 'github-sync', title: 'Проект', icon: 'branch', needsProject: true, mount: (root, ctx) => mountSyncTool(root, ctx) },
+  { id: 'github-agent', title: 'Агенты', icon: 'send', needsProject: true, mount: (root, ctx) => mountAgentTool(root, ctx) },
   { id: 'github-clone', title: 'Клонировать', icon: 'download', mount: (root, ctx) => mountCloneTool(root, ctx) },
   { id: 'github-account', title: 'Аккаунт', icon: 'user', mount: (root, ctx) => mountAccountTool(root, ctx) },
 ];
@@ -57,7 +59,7 @@ export const githubTool: Tool = {
   title: 'GitHub',
   icon: 'branch',
   group: 'GitHub',
-  description: 'Клонирование, коммиты, ветки и pull request’ы',
+  description: 'Клонирование, коммиты, ветки, pull request’ы и задачи агентам',
   mount: mountHub,
 };
 

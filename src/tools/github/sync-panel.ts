@@ -68,6 +68,8 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
   const shaCache = new ShaCache();
   const baseFiles = new Map<string, ProjectFile>();
   let account: AccountInfo | null = null;
+  /** GitHub App sign-in: opens the page where the app gets access to more repositories. */
+  const manageAccess = () => (account?.kind === 'device' && githubAppInstallUrl() ? () => ctx.openExternal(githubAppInstallUrl()) : undefined);
   let online = isOnline();
   let model: ChangesModel | null = null;
   let subject = '';
@@ -269,7 +271,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
         drawCommit();
         drawCounts();
       } catch (e) {
-        if (g === generation && !life.dead) renderError(changesEl, e, { retry: () => void compute() });
+        if (g === generation && !life.dead) renderError(changesEl, e, { manageAccess: manageAccess(), retry: () => void compute() });
       }
     };
     refreshChanges = () => void compute();
@@ -490,7 +492,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
         } else {
           baseFile(l, item.path, c.signal).then(
             (f) => !life.dead && show(f),
-            (e) => !life.dead && !isAbortError(e) && renderError(diffEl, e, { retry: () => nav.refresh(), signIn: reconnect }),
+            (e) => !life.dead && !isAbortError(e) && renderError(diffEl, e, { manageAccess: manageAccess(), retry: () => nav.refresh(), signIn: reconnect }),
           );
         }
         return () => {
@@ -601,7 +603,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
           body.querySelector('[data-back]')!.addEventListener('click', () => nav.pop());
           return;
         }
-        renderError(body, e, { retry: () => nav.replace(pushScreen()), signIn: reconnect });
+        renderError(body, e, { manageAccess: manageAccess(), retry: () => nav.replace(pushScreen()), signIn: reconnect });
       }
     });
   }
@@ -647,7 +649,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
             showPlan();
           } catch (e) {
             if (sub.dead || isAbortError(e)) return;
-            renderError(body, e, { retry: () => void load(), signIn: reconnect });
+            renderError(body, e, { manageAccess: manageAccess(), retry: () => void load(), signIn: reconnect });
           } finally {
             busy = false;
             task.done();
@@ -759,10 +761,10 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
             ctx.haptic('error');
             if (e instanceof StaleProjectError) {
               plan = undefined;
-              renderError(body, e, { retry: () => void load() });
+              renderError(body, e, { manageAccess: manageAccess(), retry: () => void load() });
               return;
             }
-            renderError(body, e, { retry: () => showPlan(), signIn: reconnect });
+            renderError(body, e, { manageAccess: manageAccess(), retry: () => showPlan(), signIn: reconnect });
           } finally {
             busy = false;
             task.done();
@@ -820,7 +822,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
             }
             mountDiff(diffEl, remoteText, localText, { oldLabel: t('На GitHub'), newLabel: t('Мой') });
           },
-          (e) => !ctl.signal.aborted && !life.dead && renderError(diffEl, e, { retry: () => nav.refresh() }),
+          (e) => !ctl.signal.aborted && !life.dead && renderError(diffEl, e, { manageAccess: manageAccess(), retry: () => nav.refresh() }),
         );
         return () => {
           ctl.abort();
@@ -962,10 +964,14 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
               return;
             }
             const exists = e instanceof GitHubError && e.code === 'validation' && /already exists/i.test(e.detail ?? '');
-            renderError(body, e, {
+            renderError(body, e, { manageAccess: manageAccess(),
               retry: () => draw(),
               signIn: reconnect,
-              extra: exists ? esc(t('Репозиторий с таким именем уже есть в вашем аккаунте. Выберите другое имя.')) : '',
+              extra: exists
+                ? esc(t('Репозиторий с таким именем уже есть в вашем аккаунте. Выберите другое имя.'))
+                : e instanceof GitHubError && e.key === 'forbidden'
+                  ? esc(t('Создавать репозитории Codevia может, только если приложение установлено на весь аккаунт («All repositories»). Или создайте репозиторий на github.com и свяжите с ним проект («Связать с существующим репозиторием»).'))
+                  : '',
             });
           } finally {
             busy = false;
@@ -979,7 +985,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
             first = new ChangesModel(plan);
             draw();
           },
-          (e) => !life.dead && renderError(body, e),
+          (e) => !life.dead && renderError(body, e, { manageAccess: manageAccess() }),
         );
       },
     };
@@ -1030,7 +1036,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
               );
             });
           } catch (e) {
-            if (!sub.dead && !isAbortError(e)) renderError(body, e, { retry: () => void load(), signIn: reconnect });
+            if (!sub.dead && !isAbortError(e)) renderError(body, e, { manageAccess: manageAccess(), retry: () => void load(), signIn: reconnect });
           } finally {
             sub.release(c);
           }
@@ -1138,7 +1144,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
               }
             });
           } catch (e) {
-            if (!sub.dead && !isAbortError(e)) renderError(body, e, { retry: () => void load(), signIn: reconnect });
+            if (!sub.dead && !isAbortError(e)) renderError(body, e, { manageAccess: manageAccess(), retry: () => void load(), signIn: reconnect });
           } finally {
             sub.release(c);
           }
@@ -1179,7 +1185,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
               nav.push(pullScreen('branch', undefined, false, (signal) => prepareBranchSwitch(api(), project()!.files, link()!, branch, { signal })));
             });
           } catch (e) {
-            if (!sub.dead && !isAbortError(e)) renderError(body, e, { retry: () => void load(), signIn: reconnect });
+            if (!sub.dead && !isAbortError(e)) renderError(body, e, { manageAccess: manageAccess(), retry: () => void load(), signIn: reconnect });
           } finally {
             sub.release(c);
           }
@@ -1240,7 +1246,7 @@ export function mountSyncTool(root: HTMLElement, ctx: ToolContext): () => void {
                 : e instanceof GitHubError && e.code === 'validation'
                   ? esc(t('Возможно, GitHub Pages недоступен для этого репозитория: на бесплатном тарифе сайт можно публиковать только из публичного репозитория.'))
                   : '';
-            renderError(body, e, { retry: () => void start(), signIn: reconnect, extra });
+            renderError(body, e, { manageAccess: manageAccess(), retry: () => void start(), signIn: reconnect, extra });
           } finally {
             busy = false;
             task.done();

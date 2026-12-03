@@ -77,6 +77,7 @@ describe('GitHub tools in the DOM', () => {
     expect(githubTools.map((t) => t.id)).toEqual(['github']);
     expect(githubPanels.map((t) => [t.id, t.icon, !!t.needsProject])).toEqual([
       ['github-sync', 'branch', true],
+      ['github-agent', 'send', true],
       ['github-clone', 'download', false],
       ['github-account', 'user', false],
     ]);
@@ -86,6 +87,37 @@ describe('GitHub tools in the DOM', () => {
     cleanup = githubTools[0]!.mount(root, fakeCtx(null));
     expect([...root.querySelectorAll<HTMLElement>('[data-section]')].map((b) => b.dataset.section)).toEqual(['github-clone', 'github-account']);
     expect(root.querySelector('[data-section="github-clone"]')!.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('Agents: creates an issue with the task and a comment that mentions the agent, then lists it', async () => {
+    await signIn();
+    const calls: Array<{ url: string; method: string; body: string }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        calls.push({ url, method: init.method ?? 'GET', body: String(init.body ?? '') });
+        if (url.endsWith('/user')) return new Response(JSON.stringify({ login: 'octo', id: 1, name: 'Octo Cat', avatar_url: '', html_url: '' }), { status: 200 });
+        if (url.endsWith('/issues') && init.method === 'POST') return new Response(JSON.stringify({ number: 7, title: 'Add a form', html_url: 'https://github.com/octo/site/issues/7', state: 'open', comments: 0, updated_at: '' }), { status: 201 });
+        if (url.endsWith('/issues/7/comments')) return new Response('{}', { status: 201 });
+        if (url.endsWith('/issues/7')) return new Response(JSON.stringify({ number: 7, title: 'Add a form', html_url: 'x', state: 'open', comments: 1, updated_at: '' }), { status: 200 });
+        if (url.includes('/issues/7/timeline'))
+          return new Response(JSON.stringify([{ event: 'cross-referenced', source: { issue: { number: 8, title: 'PR', html_url: 'https://github.com/octo/site/pull/8', state: 'open', pull_request: { merged_at: null } } } }]), { status: 200 });
+        return new Response('{"message":"Not Found"}', { status: 404 });
+      }),
+    );
+    const ctx = fakeCtx(await linkedProject());
+    cleanup = tool('github-agent').mount(root, ctx);
+    await vi.waitFor(() => expect(root.querySelector('#ag-title')).not.toBeNull());
+    (root.querySelector('[data-agent="codex"]') as HTMLElement).click();
+    (root.querySelector('#ag-title') as HTMLInputElement).value = 'Add a form';
+    (root.querySelector('#ag-body') as HTMLTextAreaElement).value = 'A contact form on index.html';
+    (root.querySelector('[data-send]') as HTMLElement).click();
+    await vi.waitFor(() => expect(ctx.updateMeta).toHaveBeenCalled());
+    const issue = calls.find((c) => c.url.endsWith('/repos/octo/site/issues') && c.method === 'POST')!;
+    expect(JSON.parse(issue.body)).toMatchObject({ title: 'Add a form' });
+    expect(JSON.parse(issue.body).body).toContain('A contact form on index.html');
+    expect(JSON.parse(calls.find((c) => c.url.endsWith('/issues/7/comments'))!.body).body).toMatch(/^@codex /);
+    await vi.waitFor(() => expect(root.textContent).toContain('PR #8'));
   });
 
   it('Account shows the signed-in user and the Keychain note, never the token', async () => {

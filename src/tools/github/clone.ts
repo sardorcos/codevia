@@ -65,6 +65,8 @@ export function mountCloneTool(root: HTMLElement, ctx: ToolContext): () => void 
   const life = new Life();
   const nav = new Nav(root, life);
   let account: AccountInfo | null = null;
+  /** GitHub App sign-in: opens the page where the app gets access to more repositories. */
+  const manageAccess = () => (account?.kind === 'device' && githubAppInstallUrl() ? () => ctx.openExternal(githubAppInstallUrl()) : undefined);
   const api = (): GhApi => (account ? authedClient() : publicClient());
 
   life.onDispose(
@@ -168,7 +170,7 @@ export function mountCloneTool(root: HTMLElement, ctx: ToolContext): () => void 
             drawForm();
           } catch (e) {
             if (life.dead || isAbortError(e)) return;
-            renderError(body, e, { retry: () => void load(), signIn: reconnect, extra: extraHint(e) });
+            renderError(body, e, { manageAccess: manageAccess(), retry: () => void load(), signIn: reconnect, extra: extraHint(e) });
           } finally {
             life.release(c);
           }
@@ -211,7 +213,7 @@ export function mountCloneTool(root: HTMLElement, ctx: ToolContext): () => void 
               drawForm();
               return;
             }
-            renderError(body, e, { retry: () => drawForm(), signIn: reconnect, extra: extraHint(e) });
+            renderError(body, e, { manageAccess: manageAccess(), retry: () => drawForm(), signIn: reconnect, extra: extraHint(e) });
             return;
           }
           task.done();
