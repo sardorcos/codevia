@@ -37,6 +37,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO build | tail -n 100
       - name: Capture first launch on iPhone and iPad
+        timeout-minutes: 12
         run: |
           set -euo pipefail
           mkdir -p native-screenshots
@@ -58,6 +59,7 @@ jobs:
           sys.exit(f'No available simulator for {names}')
           PY
             )
+            echo "Booting $device ($udid)"
             xcrun simctl boot "$udid"
             xcrun simctl bootstatus "$udid" -b
             xcrun simctl status_bar "$udid" override --time '9:41' --dataNetwork wifi \
@@ -69,7 +71,7 @@ jobs:
             sleep 12
             screenshot="native-screenshots/$device.png"
             xcrun simctl io "$udid" screenshot "$screenshot"
-            xcrun simctl launchctl "$udid" list | grep -F com.codevia.pocket
+            xcrun simctl spawn "$udid" launchctl list | awk '/UIKitApplication:com[.]codevia[.]pocket/ && $1 ~ /^[0-9]+$/ { print; found = 1 } END { exit !found }'
             dimensions=$(sips -g pixelWidth -g pixelHeight "$screenshot" | awk '/pixelWidth|pixelHeight/ {print $2}' | paste -sd x -)
             case "$device:$dimensions" in
               iphone:1320x2868|ipad:2064x2752|ipad:2752x2064) ;;
