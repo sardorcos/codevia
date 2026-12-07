@@ -42,8 +42,12 @@ workflows:
           if [ "$xcode_major" -lt 26 ]; then echo "Capacitor 8 needs Xcode 26+"; exit 1; fi
       - name: Install dependencies
         script: npm ci
-      - name: Unit tests
-        script: npm test
+      - name: Lint, type check and unit tests
+        script: |
+          set -e
+          npm run lint
+          npm run typecheck
+          npm test
       - name: Build web app and sync iOS project
         script: |
           # Release builds must contain the bundled Python packages (numpy, pandas, matplotlib…).
@@ -52,8 +56,12 @@ workflows:
           npx cap sync ios
       - name: Set build number
         script: |
-          # Codemagic's BUILD_NUMBER grows with every build of this app, so uploads never collide.
-          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9.]+;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/g" "$XCODE_PROJECT/project.pbxproj"
+          set -euo pipefail
+          project="$XCODE_PROJECT/project.pbxproj"
+          minimum=$(sed -nE 's/.*CURRENT_PROJECT_VERSION = ([0-9]+);/\1/p' "$project" | sort -nr | head -1)
+          build_number=${BUILD_NUMBER:?Codemagic build number is missing}
+          if [ "$build_number" -lt "$minimum" ]; then build_number=$minimum; fi
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9.]+;/CURRENT_PROJECT_VERSION = ${build_number};/g" "$project"
           grep -m1 "CURRENT_PROJECT_VERSION" "$XCODE_PROJECT/project.pbxproj"
           grep -m1 "MARKETING_VERSION" "$XCODE_PROJECT/project.pbxproj"
       - name: App Store profile for com.codevia.pocket
@@ -85,6 +93,7 @@ workflows:
         # Upload only: the build appears in TestFlight for internal testers. External testing
         # (Beta App Review) needs test information filled in App Store Connect first.
         submit_to_testflight: false
+        submit_to_app_store: false
 
   # One-off: creates the App Store provisioning profile for com.codevia.pocket. It includes every
   # active distribution certificate of the team, so it matches whichever identity Codemagic loads

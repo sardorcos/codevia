@@ -44,7 +44,7 @@
   --code-bg: #0b0e13;
   --code-text: #d9e2ec;
   --cm-gutter-bg: #0c1016;
-  --cm-gutter-text: #8792a3;
+  --cm-gutter-text: #9ba8ba;
   --cm-gutter-stroke: #1c222b;
   --cm-active-gutter: #151b24;
   --cm-active-gutter-text: #c5ceda;
@@ -56,7 +56,7 @@
   --syn-string: #b7d98f;
   --syn-number: #dab3e7;
   --syn-atom: #e6a8f5;
-  --syn-comment: #7d90a4;
+  --syn-comment: #92a5b8;
   --syn-tag: #f5b58e;
   --syn-attr: #8bc5ed;
   --syn-prop: #f0b26b;
@@ -198,9 +198,17 @@ body {
   overscroll-behavior: none;
 }
 /* iOS Dynamic Type: main.ts sets --ui-scale from the system text size (1–1.3). */
-:root.dynamic-type .app-shell,
+:root.dynamic-type .app-shell:not(:has(.route-welcome)),
 :root.dynamic-type #sheet-root {
   zoom: var(--ui-scale);
+}
+.route-welcome .welcome {
+  --fs-md: calc(14px * var(--welcome-text-scale, 1));
+  --fs-base: calc(15px * var(--welcome-text-scale, 1));
+  --fs-body: calc(16px * var(--welcome-text-scale, 1));
+  --fs-3xl: calc(30px * var(--welcome-text-scale, 1));
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
 }
 body {
   font-family: var(--font);
@@ -641,7 +649,7 @@ p {
   border-radius: var(--radius-sm);
 }
 .segmented button {
-  min-height: 40px;
+  min-height: var(--tap);
   border-radius: var(--radius-xs);
   font-weight: 600;
   color: var(--muted);
@@ -658,7 +666,7 @@ p {
   scrollbar-width: none;
 }
 .chip {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 14px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--stroke);
@@ -667,12 +675,6 @@ p {
   font-weight: 600;
   white-space: nowrap;
   position: relative;
-}
-/* Extend the hit area of 36px chips to 44px without changing the look. */
-.chip::before {
-  content: '';
-  position: absolute;
-  inset: -4px 0;
 }
 .chip.active {
   background: var(--accent-weak);
@@ -820,7 +822,8 @@ mark {
 
 /* ---------------- welcome & home ---------------- */
 .welcome {
-  padding: calc(40px + var(--safe-top)) 22px calc(24px + var(--safe-bottom));
+  padding: calc(clamp(20px, 5dvh, 48px) + var(--safe-top)) clamp(16px, 5vw, 32px) calc(24px + var(--safe-bottom));
+  width: 100%;
   max-width: 560px;
   margin: 0 auto;
   display: flex;
@@ -829,12 +832,24 @@ mark {
 }
 .welcome-mark {
   font-size: var(--fs-3xl);
-  margin-bottom: 12px;
+}
+.welcome-actions {
+  margin-top: 6px;
+}
+.welcome-actions .btn,
+.learn-actions .btn {
+  white-space: normal;
+  padding-block: 8px;
+}
+.welcome > * {
+  flex-shrink: 0;
 }
 .feature-list {
   list-style: none;
   padding: 0;
-  margin: 14px 0 22px;
+  margin: 8px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--stroke);
   display: flex;
   flex-direction: column;
   gap: 16px;

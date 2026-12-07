@@ -3,7 +3,8 @@
   overflow: auto;
 }
 .learn-pad {
-  padding: 12px 16px 32px;
+  padding: 16px clamp(16px, 4vw, 28px) 32px;
+  overflow-wrap: anywhere;
   max-width: 720px;
   margin: 0 auto;
 }
@@ -31,6 +32,18 @@
   align-items: center;
   color: var(--accent);
   cursor: pointer;
+  gap: 8px;
+}
+.learn-hint summary::before {
+  content: '';
+  width: 0.55em;
+  height: 0.55em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.learn-hint[open] summary::before {
+  transform: rotate(45deg);
 }
 .learn-hint pre {
   margin: 0 0 10px;
