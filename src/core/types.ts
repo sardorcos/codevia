@@ -83,7 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   editorFont: 14,
   wrapLines: false,
   previewNetwork: false,
-  pythonDownloads: true,
+  pythonDownloads: false,
   formatOnSave: false,
   onboardingDone: false,
 };

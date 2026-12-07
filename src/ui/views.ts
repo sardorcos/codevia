@@ -534,7 +534,7 @@ export function settingsView(s: AppState, storageKind: string, totalSize: number
     <h2 class="section-heading">${t('Python')}</h2>
     <label class="setting-row switch-row"><span class="row-main"><span class="row-title">${t('Загружать пакеты Python')}</span>
       <span class="row-description">${t('Пакеты, которых нет в приложении, скачиваются при первом import с CDN Pyodide или PyPI и дальше работают офлайн.')}</span></span>
-      <input type="checkbox" class="switch" data-setting="pythonDownloads" ${st.pythonDownloads !== false ? 'checked' : ''}></label>
+      <input type="checkbox" class="switch" data-setting="pythonDownloads" ${st.pythonDownloads ? 'checked' : ''}></label>
     <div class="setting-row"><span class="row-main"><span class="row-title">${t('Встроены (работают без интернета)')}</span>
       <span class="row-description">numpy, pandas, matplotlib, scipy, scikit-learn, sympy, pillow, beautifulsoup4, regex, pyyaml, networkx ${t('и их зависимости')}</span></span></div>
     <h2 class="section-heading">${t('Хранение')}</h2>

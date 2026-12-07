@@ -176,7 +176,7 @@ export class App {
   private applyRuntimeOptions(): void {
     this.runner.options = {
       lang: getLang() === 'ru' ? 'ru' : 'en',
-      allowNetwork: this.s.settings.pythonDownloads !== false,
+      allowNetwork: this.s.settings.pythonDownloads,
       // Messages the runtimes print themselves, in the interface language ({placeholders} filled by the worker).
       messages: {
         loading: t('Загрузка Python…'),
