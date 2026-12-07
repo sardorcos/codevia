@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         revision: [before, after]
+        device: [iphone, ipad]
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -33,18 +34,22 @@ jobs:
       - name: Build simulator app
         run: |
           set -o pipefail
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
-            CODE_SIGNING_ALLOWED=NO build | tail -n 100
-      - name: Capture first launch on iPhone and iPad
+          build_simulator() {
+            xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd \
+              CODE_SIGNING_ALLOWED=NO build | tail -n 100
+          }
+          build_simulator || build_simulator
+      - name: Capture clean first launch
         timeout-minutes: 12
+        env:
+          DEVICE: ${{ matrix.device }}
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           mkdir -p native-screenshots
           git rev-parse HEAD > native-screenshots/commit.txt
           xcrun simctl list devices available -j > /tmp/codevia-simulators.json
-          for device in iphone ipad; do
-            udid=$(python3 - "$device" <<'PY'
+          udid=$(python3 - "$DEVICE" <<'PY'
           import json, sys
           devices = json.load(open('/tmp/codevia-simulators.json'))['devices']
           names = {
@@ -58,28 +63,24 @@ jobs:
                       sys.exit(0)
           sys.exit(f'No available simulator for {names}')
           PY
-            )
-            echo "Booting $device ($udid)"
-            xcrun simctl boot "$udid"
-            xcrun simctl bootstatus "$udid" -b
-            xcrun simctl status_bar "$udid" override --time '9:41' \
-              --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryLevel 100
-            xcrun simctl ui "$udid" appearance dark
-            xcrun simctl install "$udid" build/dd/Build/Products/Release-iphonesimulator/App.app
-            xcrun simctl launch "$udid" com.codevia.pocket
-            sleep 12
-            screenshot="native-screenshots/$device.png"
-            xcrun simctl io "$udid" screenshot "$screenshot"
-            xcrun simctl spawn "$udid" launchctl list | awk '/UIKitApplication:com[.]codevia[.]pocket/ && $1 ~ /^[0-9]+$/ { print; found = 1 } END { exit !found }'
-            dimensions=$(sips -g pixelWidth -g pixelHeight "$screenshot" | awk '/pixelWidth|pixelHeight/ {print $2}' | paste -sd x -)
-            case "$device:$dimensions" in
-              iphone:1320x2868|ipad:2064x2752|ipad:2752x2064) ;;
-              *) echo "::error::Unexpected screenshot dimensions $device:$dimensions"; exit 1 ;;
-            esac
-            xcrun simctl shutdown "$udid"
-          done
+          )
+          echo "Booting $DEVICE ($udid)"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl ui "$udid" appearance dark
+          xcrun simctl install "$udid" build/dd/Build/Products/Release-iphonesimulator/App.app
+          xcrun simctl launch "$udid" com.codevia.pocket
+          sleep 12
+          screenshot="native-screenshots/$DEVICE.png"
+          xcrun simctl io "$udid" screenshot "$screenshot"
+          xcrun simctl spawn "$udid" launchctl list | awk '/UIKitApplication:com[.]codevia[.]pocket/ && $1 ~ /^[0-9]+$/ { print; found = 1 } END { exit !found }'
+          dimensions=$(sips -g pixelWidth -g pixelHeight "$screenshot" | awk '/pixelWidth|pixelHeight/ {print $2}' | paste -sd x -)
+          case "$DEVICE:$dimensions" in
+            iphone:1320x2868|ipad:2064x2752|ipad:2752x2064) ;;
+            *) echo "::error::Unexpected screenshot dimensions $DEVICE:$dimensions"; exit 1 ;;
+          esac
       - uses: actions/upload-artifact@v6
         with:
-          name: codevia-native-${{ matrix.revision }}
+          name: codevia-native-${{ matrix.revision }}-${{ matrix.device }}
           path: native-screenshots/
           if-no-files-found: error
