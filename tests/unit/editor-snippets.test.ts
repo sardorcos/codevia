@@ -1,3 +1,4 @@
+import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
 import { snippetLangAt } from '../../src/editor/completions';
@@ -6,6 +7,13 @@ import { SNIPPETS, snippetCompletions, snippetLabels, snippetsFor, type SnippetL
 import { englishTexts, setLang } from '../../src/i18n';
 
 const LANGS: SnippetLang[] = ['html', 'css', 'javascript', 'typescript', 'python', 'php', 'markdown'];
+
+function parsedState(doc: string, path: string): EditorState {
+  const state = EditorState.create({ doc, extensions: [languageFor(path)] });
+  expect(ensureSyntaxTree(state, doc.length, 1000)).not.toBeNull();
+  // Publish the completed parse tree to the immutable state used for language lookup.
+  return state.update({}).state;
+}
 
 describe('snippets', () => {
   it('every language has entries', () => {
@@ -59,14 +67,14 @@ describe('snippets', () => {
 
   it('picks the snippet set of the embedded language', () => {
     const doc = '<style>a{}</style>\n<script>let x</script>\n<p>hi</p>';
-    const state = EditorState.create({ doc, extensions: [languageFor('index.html')] });
+    const state = parsedState(doc, 'index.html');
     expect(snippetLangAt(state, doc.indexOf('a{') + 1, 'index.html')).toBe('css');
     expect(snippetLangAt(state, doc.indexOf('let') + 2, 'index.html')).toBe('javascript');
     expect(snippetLangAt(state, doc.indexOf('hi') + 1, 'index.html')).toBe('html');
     const php = '<p>x</p><?php echo 1; ?>';
-    const ps = EditorState.create({ doc: php, extensions: [languageFor('a.php')] });
+    const ps = parsedState(php, 'a.php');
     expect(snippetLangAt(ps, php.indexOf('echo') + 2, 'a.php')).toBe('php');
-    const ts = EditorState.create({ doc: 'let a', extensions: [languageFor('a.ts')] });
+    const ts = parsedState('let a', 'a.ts');
     expect(snippetLangAt(ts, 3, 'a.ts')).toBe('typescript');
   });
 });

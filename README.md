@@ -19,7 +19,8 @@ npm ci
 npm run dev          # http://localhost:5173
 npm test             # unit (Vitest)
 npm run build        # dist/
-npm run e2e          # E2E (Playwright, собранный бандл)
+npm run build -- --mode e2e  # тестовый бандл для Playwright
+npm run e2e
 npm run lint && npm run typecheck
 ```
 

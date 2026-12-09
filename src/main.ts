@@ -42,6 +42,6 @@ initI18n()
     root.querySelector('.fatal button')!.addEventListener('click', () => location.reload());
   });
 
-if (import.meta.env.DEV || new URLSearchParams(location.search).has('e2e')) {
+if (import.meta.env.DEV || (import.meta.env.MODE === 'e2e' && new URLSearchParams(location.search).has('e2e'))) {
   (globalThis as unknown as { __codevia: App }).__codevia = app;
 }

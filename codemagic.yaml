@@ -25,6 +25,7 @@ workflows:
       xcode: latest
       vars:
         BUNDLE_ID: com.codevia.pocket
+        APP_APPLE_ID: '6837689246'
         XCODE_PROJECT: ios/App/App.xcodeproj
         XCODE_SCHEME: App
         TEAM_ID: 8PMNK7YN6D
@@ -59,8 +60,17 @@ workflows:
           set -euo pipefail
           project="$XCODE_PROJECT/project.pbxproj"
           minimum=$(sed -nE 's/.*CURRENT_PROJECT_VERSION = ([0-9]+);/\1/p' "$project" | sort -nr | head -1)
+          version=$(sed -nE 's/.*MARKETING_VERSION = ([0-9.]+);/\1/p' "$project" | sort -u)
+          latest=$(app-store-connect get-latest-testflight-build-number "$APP_APPLE_ID" \
+            --platform IOS --pre-release-version "$version")
+          latest=${latest:-0}
+          if [[ ! "$latest" =~ ^[0-9]+$ ]]; then
+            echo "Unexpected TestFlight build number for $version: $latest" >&2
+            exit 1
+          fi
           build_number=${BUILD_NUMBER:?Codemagic build number is missing}
           if [ "$build_number" -lt "$minimum" ]; then build_number=$minimum; fi
+          if [ "$build_number" -le "$latest" ]; then build_number=$((latest + 1)); fi
           sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9.]+;/CURRENT_PROJECT_VERSION = ${build_number};/g" "$project"
           grep -m1 "CURRENT_PROJECT_VERSION" "$XCODE_PROJECT/project.pbxproj"
           grep -m1 "MARKETING_VERSION" "$XCODE_PROJECT/project.pbxproj"

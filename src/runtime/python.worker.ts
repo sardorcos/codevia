@@ -67,6 +67,10 @@ const MSG = {
     en: 'Package “{name}” is not built into the app. Turn on “Download Python packages” in Settings and connect to the internet — it downloads once and then works offline.',
     ru: 'Пакет «{name}» не встроен в приложение. Включите «Загружать пакеты Python» в настройках и подключитесь к интернету — он скачается один раз и дальше будет работать офлайн.',
   },
+  packageDownloadsDisabled: {
+    en: 'Turn on “Download Python packages” in Settings to install this dependency.',
+    ru: 'Чтобы установить эту зависимость, включите «Загружать пакеты Python» в настройках.',
+  },
   pkgFailed: { en: 'Could not load package {name}: {msg}', ru: 'Не удалось загрузить пакет {name}: {msg}' },
   installing: { en: 'Installing {name} (PyPI)…', ru: 'Установка {name} (PyPI)…' },
 } as const;
@@ -126,6 +130,16 @@ const nativeFetch = self.fetch.bind(self);
 const isRemotePackage = (url: string) =>
   url.startsWith('https://cdn.jsdelivr.net/') || url.startsWith('https://files.pythonhosted.org/') || url.startsWith('https://pypi.org/');
 
+function checkOfflinePackageUrl(url: string): void {
+  // The original fetch wrapper checks the cache before blocking these package hosts.
+  if (isRemotePackage(url)) return;
+  const target = new URL(url, self.location.href);
+  if (indexURL && target.href.startsWith(indexURL)) return;
+  if (target.protocol === 'http:' || target.protocol === 'https:' || target.protocol === 'file:') {
+    throw new TypeError(wmsg('packageDownloadsDisabled'));
+  }
+}
+
 self.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   if (!isRemotePackage(url)) return nativeFetch(input, init);
@@ -182,6 +196,7 @@ function load(): Promise<PyodideLike> {
       });
       py.registerJsModule('_codevia', {
         need_input: () => needInput,
+        check_offline_package_url: checkOfflinePackageUrl,
         image: (mime: string, data: string) => {
           flushAll();
           post({ type: 'image', id: currentId, mime, data });
@@ -358,6 +373,25 @@ async function loadImports(py: PyodideLike, code: string, localModules: Set<stri
   }
 }
 
+// A separate compatibility layer keeps the policy attached to any in-flight dependency tasks
+// that outlive a rejected install, without changing the user's own Python network requests.
+const OFFLINE_INSTALLER = `
+import micropip
+from micropip._compat import compatibility_layer
+from _codevia import check_offline_package_url
+
+class _CodeviaOfflinePackages(compatibility_layer):
+    @staticmethod
+    async def fetch_bytes(url, kwargs):
+        check_offline_package_url(url)
+        return await compatibility_layer.fetch_bytes(url, {**kwargs, 'redirect': 'error'})
+
+    @staticmethod
+    async def fetch_string_and_headers(url, kwargs):
+        check_offline_package_url(url)
+        return await compatibility_layer.fetch_string_and_headers(url, {**kwargs, 'redirect': 'error'})
+`;
+
 /** requirements.txt: installs extra pure-Python packages from PyPI with micropip (cached afterwards). */
 async function installRequirements(py: PyodideLike, text: string): Promise<void> {
   const reqs = text
@@ -367,7 +401,9 @@ async function installRequirements(py: PyodideLike, text: string): Promise<void>
   if (!reqs.length) return;
   await py.loadPackage('micropip');
   post({ type: 'status', text: wmsg('installing', { name: reqs.join(', ') }) });
-  await py.runPythonAsync(`import micropip\nawait micropip.install(${JSON.stringify(reqs)})`);
+  const names = JSON.stringify(reqs);
+  if (allowNetwork) await py.runPythonAsync(`import micropip\nawait micropip.install(${names})`);
+  else await py.runPythonAsync(`${OFFLINE_INSTALLER}\nawait micropip.PackageManager(_CodeviaOfflinePackages).install(${names})`);
 }
 
 async function run(req: RunRequest): Promise<void> {

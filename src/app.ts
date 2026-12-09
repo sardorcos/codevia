@@ -6,7 +6,7 @@ import { GALLERY, galleryFiles, galleryTemplate } from './core/gallery';
 import { basename, extOf, fileKind, isJunkPath, isTextPath, normalizePath, sanitizeImportName, uniquePath } from './core/paths';
 import { buildPreview, needsTranspile } from './core/preview';
 import { defaultEntry, detectLanguage, templateFiles, templateLanguage, type TemplateId } from './core/templates';
-import { binaryFile, LIMITS, textFile, type Files, type Project, type ProjectFile, type ProjectMeta } from './core/types';
+import { binaryFile, LIMITS, PYTHON_DOWNLOADS_CONSENT_VERSION, textFile, type Files, type Project, type ProjectFile, type ProjectMeta } from './core/types';
 import { stripCommonRoot, unzip, zipFiles } from './core/zip';
 import { createEditor, type EditorHost } from './editor/editor';
 import { expandAbbreviation, nextDiagnostic, smartTab, toggleComment, wordAtCursor } from './editor/commands';
@@ -2131,7 +2131,10 @@ export class App {
       this.s.settings[setting] = (t as HTMLInputElement).checked;
       if (setting === 'wrapLines') this.editor.setWrap(this.s.settings.wrapLines);
       if (setting === 'previewNetwork') this.previewDirty = true;
-      if (setting === 'pythonDownloads') this.applyRuntimeOptions();
+      if (setting === 'pythonDownloads') {
+        this.s.settings.pythonDownloadsConsentVersion = PYTHON_DOWNLOADS_CONSENT_VERSION;
+        this.applyRuntimeOptions();
+      }
       if (setting === 'formatOnSave') this.editor.setOptions({ formatOnSave: this.s.settings.formatOnSave });
       await this.saveSettings();
     }
