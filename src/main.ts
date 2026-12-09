@@ -16,7 +16,9 @@ function applyDynamicType(): void {
   const size = parseFloat(getComputedStyle(probe).fontSize);
   probe.remove();
   const supported = probe.style.font !== '';
-  const scale = supported && size ? Math.min(1.3, Math.max(1, size / 17)) : 1;
+  const textScale = supported && size ? Math.max(1, size / 17) : 1;
+  const scale = Math.min(1.3, textScale);
+  document.documentElement.style.setProperty('--welcome-text-scale', String(textScale));
   document.documentElement.style.setProperty('--ui-scale', String(scale));
   document.documentElement.classList.toggle('dynamic-type', scale > 1);
 }
@@ -34,12 +36,12 @@ initI18n()
   .then(() => applyDocumentLang())
   .then(() => app.start())
   .catch((e) => {
-  console.error(e);
-  root.innerHTML = `<div class="fatal" role="alert"><h1>${t('Не удалось запустить приложение')}</h1><p></p><button class="btn primary">${t('Перезапустить')}</button></div>`;
-  root.querySelector('.fatal p')!.textContent = String((e as Error)?.message ?? e);
-  root.querySelector('.fatal button')!.addEventListener('click', () => location.reload());
+    console.error(e);
+    root.innerHTML = `<div class="fatal" role="alert"><h1>${t('Не удалось запустить приложение')}</h1><p></p><button class="btn primary">${t('Перезапустить')}</button></div>`;
+    root.querySelector('.fatal p')!.textContent = String((e as Error)?.message ?? e);
+    root.querySelector('.fatal button')!.addEventListener('click', () => location.reload());
   });
 
-if (import.meta.env.DEV || new URLSearchParams(location.search).has('e2e')) {
+if (import.meta.env.DEV || (import.meta.env.MODE === 'e2e' && new URLSearchParams(location.search).has('e2e'))) {
   (globalThis as unknown as { __codevia: App }).__codevia = app;
 }

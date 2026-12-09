@@ -1,7 +1,6 @@
 # Codemagic: build Codevia Pocket for iOS and upload it to TestFlight.
-# Signing is automatic: the App Store Connect integration creates/fetches the distribution
-# certificate and App Store profile; CERTIFICATE_PRIVATE_KEY (secure group "codevia_signing")
-# is the RSA key that certificate is bound to.
+# The TestFlight workflow uses the App Store profile for com.codevia.pocket
+# and its matching Apple Distribution certificate from Code signing identities.
 workflows:
   ios-testflight:
     name: Codevia Pocket → TestFlight
@@ -10,21 +9,14 @@ workflows:
     integrations:
       app_store_connect: monetniy-mir-asc
     environment:
-      groups:
-        - codevia_signing
       ios_signing:
-        # Loads the team's Apple Distribution identity (with private key) from Codemagic
-        # Code signing identities. Codemagic requires a stored profile alongside it, so an existing
-        # team profile is referenced; it is not used for this app. Our own App Store profile
-        # ("Codevia Pocket App Store", created by ios-signing-bootstrap) is downloaded below.
-        certificates:
-          - monetniy-mir-distribution
-        provisioning_profiles:
-          - mayor-city-app-store
+        distribution_type: app_store
+        bundle_identifier: com.codevia.pocket
       node: 22
       xcode: latest
       vars:
         BUNDLE_ID: com.codevia.pocket
+        APP_APPLE_ID: '6837689246'
         XCODE_PROJECT: ios/App/App.xcodeproj
         XCODE_SCHEME: App
         TEAM_ID: 8PMNK7YN6D
@@ -42,8 +34,12 @@ workflows:
           if [ "$xcode_major" -lt 26 ]; then echo "Capacitor 8 needs Xcode 26+"; exit 1; fi
       - name: Install dependencies
         script: npm ci
-      - name: Unit tests
-        script: npm test
+      - name: Lint, type check and unit tests
+        script: |
+          set -e
+          npm run lint
+          npm run typecheck
+          npm test
       - name: Build web app and sync iOS project
         script: |
           # Release builds must contain the bundled Python packages (numpy, pandas, matplotlib…).
@@ -52,20 +48,27 @@ workflows:
           npx cap sync ios
       - name: Set build number
         script: |
-          # Codemagic's BUILD_NUMBER grows with every build of this app, so uploads never collide.
-          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9.]+;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/g" "$XCODE_PROJECT/project.pbxproj"
+          set -euo pipefail
+          project="$XCODE_PROJECT/project.pbxproj"
+          minimum=$(sed -nE 's/.*CURRENT_PROJECT_VERSION = ([0-9]+);/\1/p' "$project" | sort -nr | head -1)
+          version=$(sed -nE 's/.*MARKETING_VERSION = ([0-9.]+);/\1/p' "$project" | sort -u)
+          latest=$(app-store-connect get-latest-testflight-build-number "$APP_APPLE_ID" \
+            --platform IOS --pre-release-version "$version")
+          latest=${latest:-0}
+          if [[ ! "$latest" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "Unexpected TestFlight build number for $version: $latest" >&2
+            exit 1
+          fi
+          # The next integer must exceed the major component of any previous dotted build.
+          latest_major=${latest%%.*}
+          build_number=${BUILD_NUMBER:?Codemagic build number is missing}
+          if [ "$build_number" -lt "$minimum" ]; then build_number=$minimum; fi
+          if [ "$build_number" -le "$latest_major" ]; then build_number=$((10#$latest_major + 1)); fi
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9.]+;/CURRENT_PROJECT_VERSION = ${build_number};/g" "$project"
           grep -m1 "CURRENT_PROJECT_VERSION" "$XCODE_PROJECT/project.pbxproj"
           grep -m1 "MARKETING_VERSION" "$XCODE_PROJECT/project.pbxproj"
-      - name: App Store profile for com.codevia.pocket
-        script: |
-          set -euo pipefail
-          # Download this app's App Store profile (bound to all team distribution certificates).
-          BID=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --platform IOS --strict-match-identifier --json \
-            | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])")
-          app-store-connect bundle-ids profiles --bundle-ids "$BID" --type IOS_APP_STORE --state ACTIVE --save
-          security find-identity -v -p codesigning || true
-          keychain add-certificates
-          xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Apply App Store signing
+        script: xcode-project use-profiles --project "$XCODE_PROJECT" --archive-method app-store
       - name: Build IPA
         script: |
           set -euo pipefail
@@ -85,6 +88,7 @@ workflows:
         # Upload only: the build appears in TestFlight for internal testers. External testing
         # (Beta App Review) needs test information filled in App Store Connect first.
         submit_to_testflight: false
+        submit_to_app_store: false
 
   # One-off: creates the App Store provisioning profile for com.codevia.pocket. It includes every
   # active distribution certificate of the team, so it matches whichever identity Codemagic loads

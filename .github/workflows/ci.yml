@@ -9,8 +9,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -18,7 +18,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
+      - run: npm run build -- --mode e2e
       - run: npx playwright install --with-deps chromium webkit
       - run: npx playwright test --trace off
         env:
@@ -29,8 +29,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -55,6 +55,10 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
           test -f "$APP/PrivacyInfo.xcprivacy"
           test -f "$APP/public/index.html" && test -f "$APP/public/pyodide/pyodide.asm.wasm" && test -f "$APP/public/preview-host.html"
+          if grep -qE '\.__codevia[[:space:]]*=' "$APP"/public/assets/*.js; then
+            echo "The iOS Release bundle exposes the browser test hook."
+            exit 1
+          fi
           ls "$APP"/public/pyodide/numpy-*.whl "$APP"/public/pyodide/pandas-*.whl "$APP"/public/pyodide/matplotlib-*.whl
           du -sh "$APP/public/pyodide"
           du -sh "$APP"

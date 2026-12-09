@@ -4,6 +4,7 @@ import { detectLanguage } from '../core/templates';
 import {
   DEFAULT_SETTINGS,
   LIMITS,
+  PYTHON_DOWNLOADS_CONSENT_VERSION,
   type Files,
   type Language,
   type Project,
@@ -400,7 +401,10 @@ export class Repository {
     const raw = (await this.backend.getSettings().catch(() => ({}))) as Partial<Settings>;
     // Long lines are wrapped by default on phones, where a line rarely fits the screen.
     const phone = typeof screen !== 'undefined' && Math.min(screen.width, screen.height) < 600;
-    return { ...DEFAULT_SETTINGS, wrapLines: phone, ...raw };
+    const settings = { ...DEFAULT_SETTINGS, wrapLines: phone, ...raw };
+    settings.pythonDownloads =
+      settings.pythonDownloadsConsentVersion === PYTHON_DOWNLOADS_CONSENT_VERSION && settings.pythonDownloads === true;
+    return settings;
   }
 
   saveSettings(s: Settings & Record<string, unknown>): Promise<void> {

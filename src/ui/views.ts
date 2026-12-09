@@ -103,17 +103,16 @@ export function welcome(): string {
     <div class="welcome-mark" aria-hidden="true">codevia<span>.</span></div>
     <h1 class="screen-title">${t('Код в кармане')}</h1>
     <p class="screen-sub">${t('Сайты, Python, JavaScript и PHP прямо на iPhone и iPad — без интернета и без отправки кода на сервер.')}</p>
+    <div class="stack welcome-actions">
+      <button class="btn primary full" data-action="welcome-samples">${t('Начать с примеров')}</button>
+      <button class="btn secondary full" data-action="welcome-empty">${t('Начать с чистого листа')}</button>
+      <button class="btn ghost full" data-action="open-tool" data-tool-id="learn">${icon('flag', 'sm')} ${t('Уроки')}</button>
+    </div>
     <ul class="feature-list">
       <li>${icon('code')}<div><strong>${t('Настоящий редактор')}</strong><span>${t('Подсветка, автодополнение, Emmet, форматирование и ошибки на лету.')}</span></div></li>
       <li>${icon('eye')}<div><strong>${t('Живой предпросмотр')}</strong><span>${t('Страница обновляется на ходу, а инспектор показывает DOM, стили и сеть.')}</span></div></li>
       <li>${icon('terminal')}<div><strong>${t('Python, JavaScript и PHP офлайн')}</strong><span>${t('numpy, pandas и графики, TypeScript, PHP 8.3 — всё выполняется на устройстве.')}</span></div></li>
-      <li>${icon('branch')}<div><strong>${t('GitHub и инструменты')}</strong><span>${t('Клонирование и коммиты, HTTP-клиент, JSON, цвета, Tailwind и Bootstrap без интернета.')}</span></div></li>
-      <li>${icon('flag')}<div><strong>${t('Уроки с проверкой')}</strong><span>${t('HTML, JavaScript и Python с нуля: задание, код и автоматическая проверка.')}</span></div></li>
-    </ul>
-    <div class="stack">
-      <button class="btn primary full" data-action="welcome-samples">${t('Начать с примеров')}</button>
-      <button class="btn secondary full" data-action="welcome-empty">${t('Начать с чистого листа')}</button>
-    </div></main>`;
+    </ul></main>`;
 }
 
 // ---------------- home ----------------
@@ -535,7 +534,7 @@ export function settingsView(s: AppState, storageKind: string, totalSize: number
     <h2 class="section-heading">${t('Python')}</h2>
     <label class="setting-row switch-row"><span class="row-main"><span class="row-title">${t('Загружать пакеты Python')}</span>
       <span class="row-description">${t('Пакеты, которых нет в приложении, скачиваются при первом import с CDN Pyodide или PyPI и дальше работают офлайн.')}</span></span>
-      <input type="checkbox" class="switch" data-setting="pythonDownloads" ${st.pythonDownloads !== false ? 'checked' : ''}></label>
+      <input type="checkbox" class="switch" data-setting="pythonDownloads" ${st.pythonDownloads ? 'checked' : ''}></label>
     <div class="setting-row"><span class="row-main"><span class="row-title">${t('Встроены (работают без интернета)')}</span>
       <span class="row-description">numpy, pandas, matplotlib, scipy, scikit-learn, sympy, pillow, beautifulsoup4, regex, pyyaml, networkx ${t('и их зависимости')}</span></span></div>
     <h2 class="section-heading">${t('Хранение')}</h2>

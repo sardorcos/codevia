@@ -14,10 +14,19 @@ interface Progress {
 }
 const KEY = 'codevia.learn';
 
+function lessonRecord(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).filter((entry) => typeof entry[1] === 'string'));
+}
+
 function load(): Progress {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Progress>;
-    return { done: v.done ?? [], projects: v.projects ?? {}, last: v.last ?? {} };
+    return {
+      done: Array.isArray(v.done) ? v.done.filter((id) => typeof id === 'string') : [],
+      projects: lessonRecord(v.projects),
+      last: lessonRecord(v.last),
+    };
   } catch {
     return { done: [], projects: {}, last: {} };
   }
@@ -163,7 +172,12 @@ function mount(root: HTMLElement, ctx: ToolContext): () => void {
       save(progress);
     }
     ctx.haptic(result.ok ? 'success' : 'warning');
-    showLesson(course, lesson, result, stderr);
+    if (btn?.isConnected) {
+      showLesson(course, lesson, result, stderr);
+      const feedback = root.querySelector<HTMLElement>('.learn-result');
+      feedback?.setAttribute('tabindex', '-1');
+      feedback?.focus();
+    }
   }
 
   // Open the lesson of the course this project belongs to, otherwise the course list.

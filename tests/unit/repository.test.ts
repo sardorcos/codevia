@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { templateFiles } from '../../src/core/templates';
-import { LIMITS, binaryFile, textFile, type Files } from '../../src/core/types';
+import { LIMITS, PYTHON_DOWNLOADS_CONSENT_VERSION, binaryFile, textFile, type Files } from '../../src/core/types';
 import { IdbBackend } from '../../src/storage/idb';
 import { MemoryBackend } from '../../src/storage/memory';
 import { Repository } from '../../src/storage/repository';
@@ -114,6 +114,27 @@ describe.each(backends)('Repository on %s', (_name, make) => {
     expect(await repo.listProjects()).toEqual([]);
     expect(await repo.listSnapshots(p.id)).toEqual([]);
     expect(await repo.backend.listBlobHashes()).toEqual([]);
+  });
+
+  it('requires renewed opt-in for Python downloads enabled by a legacy default', async () => {
+    const repo = await setup();
+    await repo.backend.putSettings({ pythonDownloads: true, editorFont: 18, theme: 'dark' });
+    const settings = await repo.loadSettings();
+    expect(settings).toMatchObject({ pythonDownloads: false, editorFont: 18, theme: 'dark' });
+  });
+
+  it('keeps the explicit Python download choice across launches', async () => {
+    const repo = await setup();
+    const settings = await repo.loadSettings();
+    expect(settings.pythonDownloads).toBe(false);
+    settings.pythonDownloadsConsentVersion = PYTHON_DOWNLOADS_CONSENT_VERSION;
+    settings.pythonDownloads = true;
+    await repo.saveSettings(settings);
+    expect((await repo.loadSettings()).pythonDownloads).toBe(true);
+
+    settings.pythonDownloads = false;
+    await repo.saveSettings(settings);
+    expect((await repo.loadSettings()).pythonDownloads).toBe(false);
   });
 
   it('persists settings', async () => {

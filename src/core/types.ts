@@ -63,6 +63,8 @@ export interface Snapshot extends SnapshotMeta {
   entries: Record<string, SnapshotEntry>;
 }
 
+export const PYTHON_DOWNLOADS_CONSENT_VERSION = 1;
+
 export interface Settings {
   density: 'compact' | 'comfortable';
   /** Interface theme: follow iOS, or always dark / light. */
@@ -72,6 +74,8 @@ export interface Settings {
   previewNetwork: boolean;
   /** Python: download packages that are not built in (Pyodide CDN, PyPI) on first import. */
   pythonDownloads: boolean;
+  /** Set when the user explicitly changes the download switch. Older releases defaulted to true. */
+  pythonDownloadsConsentVersion: number;
   /** Format the file with Prettier on ⌘S / Save. */
   formatOnSave: boolean;
   onboardingDone: boolean;
@@ -83,7 +87,8 @@ export const DEFAULT_SETTINGS: Settings = {
   editorFont: 14,
   wrapLines: false,
   previewNetwork: false,
-  pythonDownloads: true,
+  pythonDownloads: false,
+  pythonDownloadsConsentVersion: 0,
   formatOnSave: false,
   onboardingDone: false,
 };
