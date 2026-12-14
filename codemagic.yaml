@@ -288,8 +288,7 @@ workflows:
       xcode: latest
       vars:
         BUNDLE_ID: com.neverlandplayworks.modellink
-        APP_NAME: ModelLink
-        APP_SKU: modellink-ios
+        APP_APPLE_ID: 6837877822
         XCODE_PROJECT: ios/App/App.xcodeproj
         XCODE_SCHEME: App
     scripts:
@@ -351,6 +350,7 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: false
+        submit_to_app_store: false
 
   # ModelLink: same build, signed IPA as an artifact, no App Store Connect upload (compile/signing check).
   modellink-ios-build:
