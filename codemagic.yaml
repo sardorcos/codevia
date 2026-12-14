@@ -268,7 +268,7 @@ workflows:
 
   # ModelLink (modellink/): web app in Capacitor 8 + native document plugin → TestFlight.
   modellink-testflight:
-    name: ModelLink → TestFlight
+    name: ModelLink 0.8.1 - App Store build upload
     instance_type: mac_mini_m2
     max_build_duration: 60
     working_directory: modellink
@@ -299,10 +299,6 @@ workflows:
           node --version
           xcode_major=$(xcodebuild -version | head -1 | sed -E 's/Xcode ([0-9]+).*/\1/')
           if [ "$xcode_major" -lt 26 ]; then echo "Capacitor 8 needs Xcode 26+"; exit 1; fi
-      - name: App Store Connect bundle ID and app record
-        script: |
-          python3 -c "import cryptography" 2>/dev/null || pip3 install --quiet cryptography
-          python3 tools/asc_setup.py "$BUNDLE_ID" "$APP_NAME" "$APP_SKU"
       - name: Install dependencies and test
         script: |
           npm ci
@@ -313,25 +309,29 @@ workflows:
           npx cap sync ios
       - name: Set build number
         script: |
-          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9.]+;/CURRENT_PROJECT_VERSION = ${BUILD_NUMBER};/g" "$XCODE_PROJECT/project.pbxproj"
-          grep -m1 "CURRENT_PROJECT_VERSION" "$XCODE_PROJECT/project.pbxproj"
-          grep -m1 "MARKETING_VERSION" "$XCODE_PROJECT/project.pbxproj"
+          set -euo pipefail
+          project="$XCODE_PROJECT/project.pbxproj"
+          version=$(sed -nE 's/.*MARKETING_VERSION = ([0-9.]+);/\1/p' "$project" | sort -u)
+          test "$version" = 0.8.1
+          build_number=${BUILD_NUMBER:?Codemagic build number is missing}
+          for train in 0.8.0 "$version"; do
+            latest=$(app-store-connect get-latest-testflight-build-number "$APP_APPLE_ID" --platform IOS --pre-release-version "$train")
+            latest=${latest:-0}
+            if [[ ! "$latest" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+              echo "Unexpected TestFlight build number for $train: $latest" >&2
+              exit 1
+            fi
+            latest_major=${latest%%.*}
+            if [ "$build_number" -le "$latest_major" ]; then build_number=$((10#$latest_major + 1)); fi
+          done
+          sed -i '' -E "s/CURRENT_PROJECT_VERSION = [0-9.]+;/CURRENT_PROJECT_VERSION = ${build_number};/g" "$project"
+          grep -m1 "CURRENT_PROJECT_VERSION" "$project"
+          grep -m1 "MARKETING_VERSION" "$project"
       - name: App Store profile
         script: |
           set -euo pipefail
           BID=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --platform IOS --strict-match-identifier --json \
             | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])")
-          # Profiles that contained a revoked certificate become INVALID: delete them first.
-          app-store-connect bundle-ids profiles --bundle-ids "$BID" --type IOS_APP_STORE --state INVALID --json 2>/dev/null \
-            | python3 -c "import json,sys; [print(p['id']) for p in json.load(sys.stdin)]" \
-            | while read -r pid; do echo "Deleting invalid profile $pid"; app-store-connect profiles delete "$pid"; done || true
-          ACTIVE=$(app-store-connect bundle-ids profiles --bundle-ids "$BID" --type IOS_APP_STORE --state ACTIVE --json 2>/dev/null \
-            | python3 -c "import json,sys; print(len(json.load(sys.stdin)))" || echo 0)
-          if [ "$ACTIVE" = "0" ]; then
-            CERT_IDS=$(app-store-connect certificates list --type DISTRIBUTION IOS_DISTRIBUTION --json \
-              | python3 -c "import json,sys; print(' '.join(c['id'] for c in json.load(sys.stdin)))")
-            app-store-connect profiles create "$BID" --type IOS_APP_STORE --certificate-ids $CERT_IDS --name "ModelLink App Store"
-          fi
           app-store-connect bundle-ids profiles --bundle-ids "$BID" --type IOS_APP_STORE --state ACTIVE --save
           keychain add-certificates
           xcode-project use-profiles --project "$XCODE_PROJECT"
