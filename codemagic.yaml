@@ -276,8 +276,10 @@ workflows:
       app_store_connect: monetniy-mir-asc
     environment:
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.neverlandplayworks.modellink
+        certificates:
+          - damka-distribution
+        provisioning_profiles:
+          - damka-app-store-profile
       node: 22
       xcode: latest
       vars:
@@ -321,7 +323,12 @@ workflows:
           grep -m1 "CURRENT_PROJECT_VERSION" "$project"
           grep -m1 "MARKETING_VERSION" "$project"
       - name: Apply App Store signing
-        script: xcode-project use-profiles --project "$XCODE_PROJECT" --archive-method app-store
+        script: |
+          set -euo pipefail
+          bundle=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --platform IOS --strict-match-identifier --json \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
+          app-store-connect bundle-ids profiles --bundle-ids "$bundle" --type IOS_APP_STORE --state ACTIVE --save
+          xcode-project use-profiles --project "$XCODE_PROJECT" --archive-method app-store
       - name: Build IPA
         script: |
           set -euo pipefail
