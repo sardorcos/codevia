@@ -270,16 +270,14 @@ workflows:
   modellink-testflight:
     name: ModelLink 0.8.1 - App Store build upload
     instance_type: mac_mini_m2
-    max_build_duration: 60
+    max_build_duration: 30
     working_directory: modellink
     integrations:
       app_store_connect: monetniy-mir-asc
     environment:
       ios_signing:
-        certificates:
-          - damka-distribution
-        provisioning_profiles:
-          - damka-app-store-profile
+        distribution_type: app_store
+        bundle_identifier: com.neverlandplayworks.modellink
       node: 22
       xcode: latest
       vars:
@@ -323,12 +321,7 @@ workflows:
           grep -m1 "CURRENT_PROJECT_VERSION" "$project"
           grep -m1 "MARKETING_VERSION" "$project"
       - name: Apply App Store signing
-        script: |
-          set -euo pipefail
-          bundle=$(app-store-connect bundle-ids list --bundle-id-identifier "$BUNDLE_ID" --platform IOS --strict-match-identifier --json \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
-          app-store-connect bundle-ids profiles --bundle-ids "$bundle" --type IOS_APP_STORE --state ACTIVE --save
-          xcode-project use-profiles --project "$XCODE_PROJECT" --archive-method app-store
+        script: xcode-project use-profiles --project "$XCODE_PROJECT" --archive-method app-store
       - name: Build IPA
         script: |
           set -euo pipefail
