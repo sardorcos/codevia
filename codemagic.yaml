@@ -5,7 +5,7 @@ workflows:
   ios-testflight:
     name: Codevia Pocket → TestFlight
     instance_type: mac_mini_m2
-    max_build_duration: 60
+    max_build_duration: 30
     integrations:
       app_store_connect: monetniy-mir-asc
     environment:
